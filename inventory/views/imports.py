@@ -78,7 +78,10 @@ def import_stock_view(request):
 @require_POST
 @permission_required_custom(can_edit_inventory)
 def import_stock_confirm_view(request):
-    job_id = request.POST.get("job_id")
+    job_id = request.POST.get("job_id", "")
+    if not job_id.isdigit():
+        messages.error(request, "Importación no encontrada.")
+        return redirect("import_stock")
     executor = CSVImportExecutor(request.organization, request.user)
 
     try:

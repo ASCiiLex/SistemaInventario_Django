@@ -152,3 +152,12 @@ class CSVImportTest(OrgTestCase):
         self.assertTrue(any(m.startswith("El archivo no es un CSV válido") for m in self.messages(response)))
         self.assertFalse(ImportJob.objects.exists())
 
+    def test_confirm_with_non_numeric_job_id(self):
+        response = self.client.post(reverse("import_stock_confirm"), {"job_id": "abc"})
+        self.assertRedirects(response, reverse("import_stock"), fetch_redirect_response=False)
+        self.assertIn("Importación no encontrada.", self.messages(response))
+
+    def test_confirm_without_job_id(self):
+        response = self.client.post(reverse("import_stock_confirm"))
+        self.assertRedirects(response, reverse("import_stock"), fetch_redirect_response=False)
+        self.assertIn("Importación no encontrada.", self.messages(response))
