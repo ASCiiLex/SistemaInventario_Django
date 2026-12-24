@@ -1,3 +1,4 @@
+from django.contrib.messages import get_messages
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
@@ -135,3 +136,19 @@ class CSVImportTest(OrgTestCase):
     def test_missing_headers_shows_error(self):
         response = self.upload("sku,name\nA-1,Alfa\n")
         self.assertRedirects(response, reverse("import_stock"), fetch_redirect_response=False)
+
+    def messages(self, response):
+        return [str(m) for m in get_messages(response.wsgi_request)]
+
+    def test_nul_character_is_rejected(self):
+        response = self.upload(HEADER + "A-1,Al\x00fa,Central,1,5\n")
+        self.assertRedirects(response, reverse("import_stock"), fetch_redirect_response=False)
+        self.assertIn("El archivo contiene caracteres nulos (NUL): no es un CSV de texto.", self.messages(response))
+        self.assertFalse(ImportJob.objects.exists())
+
+    def test_field_over_csv_limit_is_rejected(self):
+        response = self.upload(HEADER + "A-1," + "x" * 131073 + ",Central,1,5\n")
+        self.assertRedirects(response, reverse("import_stock"), fetch_redirect_response=False)
+        self.assertTrue(any(m.startswith("El archivo no es un CSV válido") for m in self.messages(response)))
+        self.assertFalse(ImportJob.objects.exists())
+

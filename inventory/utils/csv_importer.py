@@ -24,7 +24,20 @@ def read_csv(file):
     Lanza ValueError con un mensaje para el usuario si el archivo no sirve.
     """
     text = _decode(file.read())
+    # PostgreSQL no admite NUL en un texto: un archivo así no es un CSV de texto
+    if "\x00" in text:
+        raise ValueError("El archivo contiene caracteres nulos (NUL): no es un CSV de texto.")
 
+    try:
+        return _parse(text)
+    except csv.Error:
+        raise ValueError(
+            "El archivo no es un CSV válido: revisa las comillas y que ningún campo "
+            f"supere {csv.field_size_limit()} caracteres."
+        )
+
+
+def _parse(text):
     first_line = text.splitlines()[0] if text else ""
     delimiter = ";" if first_line.count(";") > first_line.count(",") else ","
 
