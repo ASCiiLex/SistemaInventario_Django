@@ -1,20 +1,7 @@
 from pathlib import Path
 import os
-from dotenv import load_dotenv
-import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
-
-# ============================
-# ENTORNO
-# ============================
-
-DJANGO_ENV = os.getenv("DJANGO_ENV", "dev")
-IS_DEV = DJANGO_ENV != "prod"
-
-# Solo cargar .env en local
-if IS_DEV:
-    load_dotenv(BASE_DIR / ".env")
 
 # ============================
 # APPS
@@ -101,82 +88,37 @@ TEMPLATES = [
 ]
 
 # ============================
-# DATABASE (SEPARACIÓN REAL DEV/PROD)
+# DATABASE (local; prod.py la sustituye por DATABASE_URL)
 # ============================
 
-if IS_DEV:
-    DATABASE_URL = None
-else:
-    DATABASE_URL = (
-        os.getenv("DATABASE_URL")
-        or os.getenv("DATABASE_PUBLIC_URL")
-    )
-
-if DATABASE_URL:
-    DATABASES = {
-        "default": dj_database_url.parse(
-            DATABASE_URL,
-            conn_max_age=600,
-            ssl_require=True,
-        )
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.getenv("DB_NAME"),
+        "USER": os.getenv("DB_USER"),
+        "PASSWORD": os.getenv("DB_PASSWORD"),
+        "HOST": os.getenv("DB_HOST", "localhost"),
+        "PORT": os.getenv("DB_PORT", "5432"),
+        "CONN_MAX_AGE": 60,
     }
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.getenv("DB_NAME"),
-            "USER": os.getenv("DB_USER"),
-            "PASSWORD": os.getenv("DB_PASSWORD"),
-            "HOST": os.getenv("DB_HOST"),
-            "PORT": os.getenv("DB_PORT", "5432"),
-            "CONN_MAX_AGE": 60,
-        }
-    }
+}
 
 # ============================
-# REDIS / CACHE
+# CACHE / CHANNELS (en memoria; prod.py usa Redis si hay REDIS_URL)
 # ============================
 
-REDIS_URL = (
-    os.getenv("REDIS_PUBLIC_URL")
-    or os.getenv("REDIS_URL")
-)
-
-if REDIS_URL and not IS_DEV:
-    CACHES = {
-        "default": {
-            "BACKEND": "django_redis.cache.RedisCache",
-            "LOCATION": REDIS_URL,
-            "OPTIONS": {
-                "CLIENT_CLASS": "django_redis.client.DefaultClient",
-                "SOCKET_CONNECT_TIMEOUT": 2,
-                "SOCKET_TIMEOUT": 2,
-            }
-        }
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "unique-dev",
     }
+}
 
-    CHANNEL_LAYERS = {
-        "default": {
-            "BACKEND": "channels_redis.core.RedisChannelLayer",
-            "CONFIG": {
-                "hosts": [REDIS_URL],
-            },
-        },
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels.layers.InMemoryChannelLayer"
     }
-
-else:
-    CACHES = {
-        "default": {
-            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-            "LOCATION": "unique-dev",
-        }
-    }
-
-    CHANNEL_LAYERS = {
-        "default": {
-            "BACKEND": "channels.layers.InMemoryChannelLayer"
-        }
-    }
+}
 
 # ============================
 # PASSWORDS
@@ -205,7 +147,14 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
 
 # ============================
 # EMAIL
@@ -237,5 +186,5 @@ ALLOWED_HOSTS = os.getenv(
 # ============================
 
 CACHE_TTL = {
-    "charts": 60 if not IS_DEV else 1,
+    "charts": 60,
 }

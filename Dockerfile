@@ -4,6 +4,7 @@ WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+ENV DJANGO_SETTINGS_MODULE=sistema_inventario.settings.prod
 
 RUN apt-get update && apt-get install -y \
     build-essential \

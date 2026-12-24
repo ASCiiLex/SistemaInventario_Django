@@ -1,18 +1,24 @@
-from .base import *
-import os
+from pathlib import Path
 
-SECRET_KEY = 'django-insecure-dev-key'
+from dotenv import load_dotenv
+
+# .env solo en local y antes de leer base, que toma de ahí las DB_*
+load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env")
+
+from .base import *  # noqa: E402,F401,F403
+
+SECRET_KEY = "django-insecure-dev-key"
 
 DEBUG = True
 
-ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
 
-# ============================
-# 🔥 PROTECCIÓN: evitar Railway en local
-# ============================
+# Sin manifiesto: en local y en tests no hace falta collectstatic
+STORAGES["staticfiles"] = {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}
 
-if os.getenv("DATABASE_URL") and "railway" in os.getenv("DATABASE_URL"):
-    raise RuntimeError("Estás usando Railway DB en local. Limpia las variables de entorno.")
+DATABASES["default"]["CONN_MAX_AGE"] = 0
+
+CACHE_TTL = {"charts": 1}
 
 # ============================
 # OBSERVABILIDAD OFF EN DEV
@@ -23,26 +29,19 @@ OBSERVABILITY_TRACE_ENABLED = False
 OBSERVABILITY_METRICS_ENABLED = False
 
 # ============================
-# LOGGING OPTIMIZADO DEV
+# LOGGING
 # ============================
 
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "handlers": {
+        "console": {"class": "logging.StreamHandler"},
+    },
     "loggers": {
-        "inventory.metrics": {
-            "handlers": ["console"],
-            "level": "WARNING",
-        },
+        "inventory.domain": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        "inventory.metrics": {"handlers": ["console"], "level": "WARNING", "propagate": False},
     },
 }
 
-# ============================
-# DEV PERFORMANCE BOOST
-# ============================
-
-DATABASES["default"]["CONN_MAX_AGE"] = 0
-
-SECURE_BROWSER_XSS_FILTER = False
-SECURE_CONTENT_TYPE_NOSNIFF = False
 X_FRAME_OPTIONS = "SAMEORIGIN"

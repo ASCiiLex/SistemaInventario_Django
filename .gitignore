@@ -1,6 +1,10 @@
 # Entorno virtual
 venv/
+
+# Secretos: solo se versiona la plantilla
 .env
+.env.*
+!.env.example
 
 # Python
 __pycache__/

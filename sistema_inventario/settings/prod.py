@@ -1,44 +1,70 @@
-from .base import *
 import os
+
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+
+from .base import *  # noqa: F401,F403
 
 # ============================
 # CORE
 # ============================
 
-SECRET_KEY = os.getenv("SECRET_KEY") or "unsafe-secret-key"
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise ImproperlyConfigured("Falta la variable de entorno SECRET_KEY.")
 
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 
 # ============================
-# HOSTS (ROBUSTO Y PORTABLE)
+# DATABASE
+# ============================
+
+DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("DATABASE_PUBLIC_URL")
+
+if DATABASE_URL:
+    DATABASES = {
+        "default": dj_database_url.parse(DATABASE_URL, conn_max_age=600, ssl_require=True)
+    }
+
+# ============================
+# REDIS (cache y channels)
+# ============================
+
+REDIS_URL = os.getenv("REDIS_PUBLIC_URL") or os.getenv("REDIS_URL")
+
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": REDIS_URL,
+            "OPTIONS": {
+                "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": 2,
+                "SOCKET_TIMEOUT": 2,
+            },
+        }
+    }
+
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {"hosts": [REDIS_URL]},
+        },
+    }
+
+# ============================
+# HOSTS
 # ============================
 
 DEFAULT_HOSTS = [
     "127.0.0.1",
     "localhost",
     ".railway.app",
-    "sistemainventario.up.railway.app",  # 🔥 fix definitivo
+    "sistemainventario.up.railway.app",
 ]
 
-env_hosts = os.getenv("ALLOWED_HOSTS")
-
-if env_hosts:
-    ALLOWED_HOSTS = DEFAULT_HOSTS + [
-        h.strip() for h in env_hosts.split(",") if h.strip()
-    ]
-else:
-    ALLOWED_HOSTS = DEFAULT_HOSTS
-
-# eliminar duplicados (por limpieza)
-ALLOWED_HOSTS = list(set(ALLOWED_HOSTS))
-
-# ============================
-# SECURITY
-# ============================
-
-SECURE_BROWSER_XSS_FILTER = True
-SECURE_CONTENT_TYPE_NOSNIFF = True
-X_FRAME_OPTIONS = "DENY"
+env_hosts = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "").split(",") if h.strip()]
+ALLOWED_HOSTS = list(dict.fromkeys(DEFAULT_HOSTS + env_hosts))
 
 CSRF_TRUSTED_ORIGINS = [
     f"https://{host.lstrip('.')}"
@@ -47,7 +73,19 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 # ============================
+# SECURITY
+# ============================
+
+# El TLS termina en el proxy de Railway, que avisa con X-Forwarded-Proto
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+
+# ============================
 # LOGGING
 # ============================
 
-from .logging import LOGGING
+from .logging import LOGGING  # noqa: E402,F401
