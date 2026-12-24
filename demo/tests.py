@@ -260,3 +260,28 @@ class DemoRestrictionsTest(DemoTestCase):
         client = self.client_class()
         client.force_login(owner)
         self.assertContains(client.get(reverse("members_list")), reverse("invite_member"))
+
+
+class SeedCommandTest(TestCase):
+    def test_refuses_without_debug(self):
+        from django.core.management.base import CommandError
+
+        with self.settings(DEBUG=False), self.assertRaises(CommandError):
+            call_command("seed", stdout=StringIO())
+        self.assertFalse(Organization.objects.exists())
+
+    def test_creates_local_organization_with_random_password(self):
+        out = StringIO()
+        with self.settings(DEBUG=True):
+            call_command("seed", stdout=out)
+            call_command("seed", stdout=StringIO())
+
+        org = Organization.objects.get()
+        self.assertFalse(org.is_demo)
+        self.assertEqual(Product.objects.filter(organization=org).count(), 14)
+
+        admin = User.objects.get(username="admin")
+        self.assertTrue(admin.is_superuser)
+        password = out.getvalue().split("contraseña: ")[1].split()[0]
+        self.assertTrue(admin.check_password(password))
+        self.assertGreaterEqual(len(password), 16)
