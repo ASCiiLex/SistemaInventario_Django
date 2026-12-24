@@ -295,6 +295,4 @@ def orders_counter(request):
         {"pending": pending}
     )
 
-    response = HttpResponse(html)
-    response["HX-Trigger"] = '{"orders:updated": true}'
-    return response
+    return HttpResponse(html)

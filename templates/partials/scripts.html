@@ -2,22 +2,6 @@
 
 <script>
 // ===============================
-// EVENT BUS GLOBAL (CORE)
-// ===============================
-window.EventBus = {
-    emit(name, detail = {}) {
-        document.body.dispatchEvent(new CustomEvent(name, { detail }));
-    },
-    on(name, callback) {
-        document.body.addEventListener(name, callback);
-    }
-};
-
-function emitEvent(name, detail = {}) {
-    window.EventBus.emit(name, detail);
-}
-
-// ===============================
 // CSRF GLOBAL (HTMX FIX)
 // ===============================
 document.body.addEventListener('htmx:configRequest', function (event) {
@@ -167,26 +151,8 @@ function showToast(message) {
     setTimeout(() => el.remove(), 3000);
 }
 
-// ===============================
-// HTMX → EVENT BUS
-// ===============================
-document.body.addEventListener("htmx:afterRequest", (e) => {
-    const trigger = e.detail.xhr.getResponseHeader("HX-Trigger");
-
-    if (!trigger) return;
-
-    try {
-        const events = JSON.parse(trigger);
-
-        Object.keys(events).forEach(name => {
-            EventBus.emit(name, events[name]);
-            htmx.trigger(document.body, name);
-        });
-
-    } catch (err) {
-        console.warn("HX-Trigger parse error", err);
-    }
-});
+// Los eventos de HX-Trigger los lanza htmx en el elemento de la petición y suben hasta body,
+// donde los escuchan los fragmentos (hx-trigger="... from:body"): no hay que reenviarlos.
 
 // ===============================
 // LOADER

@@ -37,3 +37,39 @@ class PageQueryBudgetTest(TestCase):
                     response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 200)
                 self.assertLessEqual(len(ctx.captured_queries), PAGE_QUERY_BUDGET)
+
+
+class HeaderCountersTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.org, cls.owner = create_demo()
+
+    def test_counters_do_not_announce_changes(self):
+        # Solo leen: si avisaran de «stock cambiado», todos los fragmentos que lo escuchan se recargarían
+        self.client.force_login(self.owner)
+        for name in ("orders_counter", "stockitem_counter", "lowstock_counter", "notifications:notifications_counter"):
+            with self.subTest(counter=name):
+                response = self.client.get(reverse(name))
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("HX-Trigger", response.headers)
+
+    def test_header_counters_load_when_visible_and_keep_listening(self):
+        # La cabecera existe en versión de escritorio y móvil: solo se piden los contadores visibles.
+        # innerHTML conserva el contenedor con su hx-trigger, para que siga atento a los cambios
+        import re
+
+        self.client.force_login(self.owner)
+        html = self.client.get(reverse("dashboard")).content.decode()
+        counters = [
+            reverse(name)
+            for name in ("orders_counter", "stockitem_counter", "lowstock_counter", "notifications:notifications_counter")
+        ]
+        for url in counters:
+            found = re.findall(
+                rf'hx-get="{re.escape(url)}"\s+hx-trigger="([^"]+)"\s+hx-target="this"\s+hx-swap="([^"]+)"', html
+            )
+            self.assertEqual(len(found), 2, url)
+            for trigger, swap in found:
+                self.assertTrue(trigger.startswith("intersect once"), trigger)
+                self.assertIn(" from:body", trigger)
+                self.assertEqual(swap, "innerHTML", url)
