@@ -13,10 +13,14 @@ DEBUG = True
 
 ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
 
+# Copias nuevas, sin tocar los diccionarios de base
 # Sin manifiesto: en local y en tests no hace falta collectstatic
-STORAGES["staticfiles"] = {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}
+STORAGES = {
+    **STORAGES,
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
-DATABASES["default"]["CONN_MAX_AGE"] = 0
+DATABASES = {"default": {**DATABASES["default"], "CONN_MAX_AGE": 0}}
 
 CACHE_TTL = {"charts": 1}
 
