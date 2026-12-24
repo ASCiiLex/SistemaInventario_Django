@@ -174,6 +174,20 @@ class DemoExpiryTest(DemoTestCase):
         start_demo(self.client)
         self.assertFalse(Organization.objects.filter(pk=old.pk).exists())
 
+    def test_creating_a_demo_purges_only_the_oldest_expired(self):
+        # Borrar una demo cuesta decenas de consultas: el visitante no paga por todas las caducadas
+        olds = [create_demo()[0] for _ in range(3)]
+        for days, org in zip((3, 2, 1), olds):
+            Organization.objects.filter(pk=org.pk).update(demo_expires_at=timezone.now() - timedelta(days=days))
+
+        start_demo(self.client)
+
+        self.assertFalse(Organization.objects.filter(pk=olds[0].pk).exists())
+        self.assertEqual(Organization.objects.filter(pk__in=[o.pk for o in olds[1:]]).count(), 2)
+
+        call_command("purge_demos", stdout=StringIO())
+        self.assertFalse(Organization.objects.filter(pk__in=[o.pk for o in olds]).exists())
+
     def test_purge_command(self):
         old, _ = create_demo()
         self.expire(old)

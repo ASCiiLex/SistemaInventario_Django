@@ -13,13 +13,16 @@ from .sample_data import populate
 
 DEMO_TTL = timedelta(hours=24)
 MAX_ACTIVE_DEMOS = 50
+# Borrar una demo son unas 70 consultas: cada visita limpia solo la caducada más antigua y el resto
+# cae en las visitas siguientes (o con purge_demos), para que nadie espere por un día de demos caducadas.
+PURGE_PER_DEMO = 1
 DEMO_USER_PREFIX = "demo-"
 DEMO_ORG_NAME = "Ferretería Demo"
 
 
 def create_demo():
-    """Limpia las caducadas, respeta el tope de activas y crea una demo con datos. Devuelve (org, propietario)."""
-    purge_expired_demos()
+    """Limpia una caducada, respeta el tope de activas y crea una demo con datos. Devuelve (org, propietario)."""
+    purge_expired_demos(limit=PURGE_PER_DEMO)
     _make_room()
 
     token = secrets.token_hex(4)
@@ -84,9 +87,10 @@ def delete_demos(organizations):
     return deleted
 
 
-def purge_expired_demos(now=None):
-    expired = Organization.objects.filter(demo_expires_at__lte=now or timezone.now())
-    return delete_demos(list(expired))
+def purge_expired_demos(now=None, limit=None):
+    """Borra las demos caducadas, las más antiguas primero; con limit, como mucho esas."""
+    expired = Organization.objects.filter(demo_expires_at__lte=now or timezone.now()).order_by("demo_expires_at", "pk")
+    return delete_demos(list(expired[:limit] if limit else expired))
 
 
 def _make_room():
