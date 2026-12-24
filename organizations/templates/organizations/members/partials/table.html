@@ -16,7 +16,7 @@
             <td>{{ m.user.email }}</td>
 
             <td style="max-width: 180px;">
-                {% if m.role != "owner" %}
+                {% if m.role != "owner" and perm.manage_members %}
                 <form method="post" action="{% url 'update_role' m.id %}">
                     {% csrf_token %}
                     <select name="role"
@@ -31,8 +31,10 @@
                         {% endfor %}
                     </select>
                 </form>
-                {% else %}
+                {% elif m.role == "owner" %}
                     <span class="badge bg-dark">Owner</span>
+                {% else %}
+                    {{ m.get_role_display }}
                 {% endif %}
             </td>
 
@@ -45,7 +47,7 @@
             </td>
 
             <td>
-                {% if m.role != "owner" %}
+                {% if m.role != "owner" and perm.manage_members %}
                 <form method="post" action="{% url 'toggle_member' m.id %}">
                     {% csrf_token %}
                     <button class="btn btn-sm btn-outline-danger">

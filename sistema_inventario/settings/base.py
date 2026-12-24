@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     'notifications.apps.NotificationsConfig',
     'inventory',
     'observability',
+    'demo',
 
     'channels',
 ]
@@ -82,6 +83,7 @@ TEMPLATES = [
                 'notifications.context_processors.notifications_unread',
                 "accounts.context_processors.permissions_context",
                 'organizations.context_processors.organization',
+                'demo.context_processors.demo',
             ],
         },
     },
@@ -188,3 +190,9 @@ ALLOWED_HOSTS = os.getenv(
 CACHE_TTL = {
     "charts": 60,
 }
+
+# ============================
+# DEMO PÚBLICA (botón «Entrar en la demo» en el login)
+# ============================
+
+DEMO_ENABLED = os.getenv("DEMO_ENABLED", "False").lower() == "true"

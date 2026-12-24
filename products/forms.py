@@ -14,6 +14,10 @@ class ProductForm(forms.ModelForm):
             self.fields["category"].queryset = Category.objects.filter(organization=self.organization)
             self.fields["supplier"].queryset = Supplier.objects.filter(organization=self.organization)
 
+            # En una demo pública no se suben archivos al servidor
+            if self.organization.is_demo:
+                del self.fields["image"]
+
     class Meta:
         model = Product
         fields = [

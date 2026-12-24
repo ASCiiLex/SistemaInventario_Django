@@ -10,6 +10,8 @@ class LoginRequiredMiddleware:
     EXEMPT_NAMES = {
         "login",
         "logout",
+        "demo_start",
+        "health",
     }
 
     EXEMPT_PREFIXES = (

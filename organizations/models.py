@@ -14,11 +14,18 @@ class Organization(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # Solo las organizaciones de la demo pública: se borran al pasar esta fecha
+    demo_expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
     class Meta:
         ordering = ["name"]
 
     def __str__(self):
         return self.name
+
+    @property
+    def is_demo(self):
+        return self.demo_expires_at is not None
 
     # 🔥 helper clave
     def get_owner_membership(self):

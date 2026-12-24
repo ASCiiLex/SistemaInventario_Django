@@ -34,13 +34,13 @@
                         </li>
                     {% endif %}
 
-                    {% if perm.view_audit or perm.manage_members %}
+                    {% if perm.view_audit or perm.view_members %}
                         <li><hr class="dropdown-divider"></li>
                     {% endif %}
                     {% if perm.view_audit %}
                         <li><a class="dropdown-item" href="{% url 'audit_list' %}">Auditoría</a></li>
                     {% endif %}
-                    {% if perm.manage_members %}
+                    {% if perm.view_members %}
                         <li><a class="dropdown-item" href="{% url 'members_list' %}">Usuarios</a></li>
                     {% endif %}
                 </ul>
@@ -209,13 +209,13 @@
                             </li>
                         {% endif %}
 
-                        {% if perm.view_audit or perm.manage_members %}
+                        {% if perm.view_audit or perm.view_members %}
                             <li><hr class="dropdown-divider"></li>
                         {% endif %}
                         {% if perm.view_audit %}
                             <li><a class="dropdown-item" href="{% url 'audit_list' %}">Auditoría</a></li>
                         {% endif %}
-                        {% if perm.manage_members %}
+                        {% if perm.view_members %}
                             <li><a class="dropdown-item" href="{% url 'members_list' %}">Usuarios</a></li>
                         {% endif %}
                     </ul>

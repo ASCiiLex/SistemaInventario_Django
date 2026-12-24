@@ -36,6 +36,22 @@
 
         <button class="btn btn-primary w-100">Entrar</button>
     </form>
+
+    {% if demo_enabled %}
+        <hr class="my-4">
+
+        {% if demo_error %}
+            <div class="alert alert-warning py-2">{{ demo_error }}</div>
+        {% endif %}
+
+        <form method="post" action="{% url 'demo_start' %}">
+            {% csrf_token %}
+            <button class="btn btn-outline-success w-100">Entrar en la demo</button>
+        </form>
+        <p class="text-muted small text-center mt-2 mb-0">
+            Sin registro: una empresa de prueba solo para ti, con datos ficticios.
+        </p>
+    {% endif %}
 </div>
 
 </body>

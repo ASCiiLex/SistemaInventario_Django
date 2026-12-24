@@ -2,13 +2,13 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_POST
 
 from accounts.decorators import permission_required_custom
-from accounts.permissions import can_manage_members
+from accounts.permissions import can_manage_members, can_view_members
 from organizations.models import Membership
 from organizations.forms import InviteUserForm, UpdateRoleForm
 from inventory.utils.listing import ListViewMixin
 
 
-@permission_required_custom(can_manage_members)
+@permission_required_custom(can_view_members)
 def members_list(request):
     view = ListViewMixin()
     view.allowed_sort_fields = [

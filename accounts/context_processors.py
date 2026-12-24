@@ -55,6 +55,7 @@ def permissions_context(request):
         "manage_notifications": perms.can_manage_notifications(user, org),
 
         # MEMBERS
+        "view_members": perms.can_view_members(user, org),
         "manage_members": perms.can_manage_members(user, org),
 
         # METRICS

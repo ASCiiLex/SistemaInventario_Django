@@ -6,7 +6,7 @@
 
     <h2 class="mb-4">Miembros de la organización</h2>
 
-    <!-- 🔥 INVITAR USUARIO (MEJORADO UX) -->
+    {% if perm.manage_members %}
     <div class="card mb-4">
         <div class="card-body">
 
@@ -35,6 +35,9 @@
 
         </div>
     </div>
+    {% elif organization.is_demo %}
+    <p class="text-muted">En la demo no se pueden invitar ni gestionar miembros.</p>
+    {% endif %}
 
     <!-- 🔥 TABLA -->
     <div id="members-table">

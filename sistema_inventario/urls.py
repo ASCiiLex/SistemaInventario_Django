@@ -18,8 +18,16 @@ def metrics_view(request):
     return HttpResponse(generate_latest(), content_type=CONTENT_TYPE_LATEST)
 
 
+def health_view(request):
+    # Para el healthcheck de la plataforma: sin sesión ni base de datos
+    return HttpResponse("ok", content_type="text/plain")
+
+
 urlpatterns = [
     path('admin/', admin.site.urls),
+
+    path('health/', health_view, name='health'),
+    path('demo/', include('demo.urls')),
 
     # 🔐 AUTH
     path('login/', LoginView.as_view(template_name='auth/login.html'), name='login'),
