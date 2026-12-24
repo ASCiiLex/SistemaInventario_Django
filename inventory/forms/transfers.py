@@ -1,7 +1,7 @@
 from django import forms
 
 from products.models import Product
-from ..models import StockTransfer, Location
+from ..models import StockTransfer, Location, StockItem
 
 
 class StockTransferCreateForm(forms.ModelForm):
@@ -40,6 +40,17 @@ class StockTransferCreateForm(forms.ModelForm):
 
         if origin and destination and origin == destination:
             raise forms.ValidationError("El origen y destino no pueden ser iguales.")
+
+        product = cleaned.get("product")
+        quantity = cleaned.get("quantity")
+        if product and origin and quantity:
+            item = StockItem.objects.filter(product=product, location=origin).first()
+            available = item.quantity if item else 0
+            # Aviso temprano; al confirmar se vuelve a comprobar con el stock bloqueado
+            if quantity > available:
+                raise forms.ValidationError(
+                    f"Stock insuficiente en {origin}: hay {available} y quieres mover {quantity}."
+                )
 
         return cleaned
 

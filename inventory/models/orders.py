@@ -9,11 +9,8 @@ from products.models import Product
 from .locations import Location
 from organizations.models import Organization
 
-from inventory.services.audit import (
-    audit_order_sent,
-    audit_order_received,
-    audit_order_cancelled,
-)
+from inventory.services.audit import audit_order_status
+from inventory.services.stock_domain import StockDomainService
 
 from inventory.models.movements import StockMovement
 
@@ -113,37 +110,51 @@ class Order(models.Model):
     # ACTIONS
     # ==========================================
 
+    def _lock(self):
+        """Bloquea la fila del pedido y recarga su estado: llamar dentro de transaction.atomic()."""
+        Order.objects.select_for_update().filter(pk=self.pk).first()
+        self.refresh_from_db()
+
     def mark_as_sent(self, user):
-        if self.status != "pending":
-            raise ValidationError("Solo pedidos pendientes pueden enviarse.")
+        with transaction.atomic():
+            self._lock()
 
-        logger.info("order.mark_as_sent", extra={"order_id": self.id})
+            if self.status != "pending":
+                raise ValidationError("Solo pedidos pendientes pueden enviarse.")
 
-        old_status = self.status
-        self.status = "sent"
-        self.sent_at = timezone.now()
+            logger.info("order.mark_as_sent", extra={"order_id": self.id})
 
-        self._skip_audit = True
-        self.save(update_fields=["status", "sent_at"])
-        del self._skip_audit
+            old_status = self.status
+            self.status = "sent"
+            self.sent_at = timezone.now()
+
+            self._skip_audit = True
+            self.save(update_fields=["status", "sent_at"])
+            del self._skip_audit
+
+            audit_order_status(self, user, old_status)
 
         metrics.info("order.sent", extra={"order_id": self.id})
 
-        audit_order_sent(self, user, old_status)
-
     def receive_items(self, user, items_data):
-        if not self.can_receive():
-            raise ValidationError("Pedido no receivable.")
-
-        if not self.location:
-            raise ValidationError("Pedido sin ubicación.")
-
-        logger.info("order.receive.start", extra={"order_id": self.id})
-
-        old_status = self.status
-
         with transaction.atomic():
-            for item_data in items_data:
+            self._lock()
+
+            if not self.can_receive():
+                raise ValidationError("Este pedido no admite recepciones en su estado actual.")
+
+            if not self.location:
+                raise ValidationError("Pedido sin ubicación.")
+
+            logger.info("order.receive.start", extra={"order_id": self.id})
+
+            old_status = self.status
+
+            StockDomainService.lock_products(
+                self.organization_id, [item["product"].id for item in items_data]
+            )
+
+            for item_data in sorted(items_data, key=lambda i: i["product"].id):
                 product = item_data["product"]
                 qty = item_data["quantity"]
 
@@ -155,10 +166,10 @@ class Order(models.Model):
                 if qty <= 0:
                     raise ValidationError("Cantidad inválida.")
 
-                if qty > order_item.pending_quantity:
+                # Recalculado con el pedido bloqueado: otra recepción no puede haberse colado
+                received = order_item.received_quantity
+                if qty > order_item.quantity - received:
                     raise ValidationError("No puedes recibir más de lo pendiente.")
-
-                key = f"order:{self.id}:{product.id}:{timezone.now().timestamp()}"
 
                 StockMovement(
                     organization=self.organization,
@@ -168,7 +179,8 @@ class Order(models.Model):
                     order=self,
                     destination=self.location,
                     quantity=qty,
-                    idempotency_key=key,
+                    # Determinista: el mismo envío repetido sobre el mismo estado no duplica stock
+                    idempotency_key=f"order:{self.id}:{product.id}:{received}",
                 ).save()
 
                 metrics.info("order.item.received", extra={
@@ -192,28 +204,31 @@ class Order(models.Model):
             self.save(update_fields=["status", "received_at"])
             del self._skip_audit
 
+            audit_order_status(self, user, old_status)
+
         metrics.info("order.receive.completed", extra={"order_id": self.id})
 
-        audit_order_received(self, user, old_status)
-
     def mark_as_cancelled(self, user):
-        if not self.can_cancel():
-            raise ValidationError(
-                "No se puede cancelar un pedido con stock ya recibido o en estado final."
-            )
+        with transaction.atomic():
+            self._lock()
 
-        logger.warning("order.cancelled", extra={"order_id": self.id})
+            if not self.can_cancel():
+                raise ValidationError(
+                    "No se puede cancelar un pedido con stock ya recibido o en estado final."
+                )
 
-        old_status = self.status
-        self.status = "cancelled"
+            logger.warning("order.cancelled", extra={"order_id": self.id})
 
-        self._skip_audit = True
-        self.save(update_fields=["status"])
-        del self._skip_audit
+            old_status = self.status
+            self.status = "cancelled"
+
+            self._skip_audit = True
+            self.save(update_fields=["status"])
+            del self._skip_audit
+
+            audit_order_status(self, user, old_status)
 
         metrics.info("order.cancelled", extra={"order_id": self.id})
-
-        audit_order_cancelled(self, user, old_status)
 
 
 class OrderItem(models.Model):
@@ -244,6 +259,12 @@ class OrderItem(models.Model):
         indexes = [
             models.Index(fields=["organization", "order"]),
         ]
+
+    def save(self, *args, **kwargs):
+        # La línea siempre pertenece a la organización de su pedido
+        if self.order_id:
+            self.organization_id = self.order.organization_id
+        super().save(*args, **kwargs)
 
     @property
     def total_cost(self):

@@ -1,12 +1,10 @@
-from django.db import transaction, IntegrityError
+from django.db import connection, transaction, IntegrityError
 from django.core.exceptions import ValidationError
 from django.db.models import Sum
 from django.utils import timezone
-from django.db import connection
 
 import logging
 import time
-import os
 
 logger = logging.getLogger("inventory.domain")
 metrics = logging.getLogger("inventory.metrics")
@@ -39,23 +37,24 @@ class StockDomainService:
         if not movement.organization and movement.product:
             movement.organization = movement.product.organization
 
-        if movement.idempotency_key:
-            existing = movement.__class__.objects.filter(
-                organization=movement.organization,
-                idempotency_key=movement.idempotency_key
-            ).first()
-
-            if existing:
-                logger.warning("stock.idempotent.hit", extra={
-                    "movement_id": existing.id,
-                    "key": movement.idempotency_key
-                })
-                return existing
-
         try:
             with transaction.atomic():
 
-                StockDomainService._lock_product_scope(movement)
+                StockDomainService.lock_products(movement.organization_id, [movement.product_id])
+
+                # Con el bloqueo tomado, dos peticiones con la misma clave no pueden colarse a la vez
+                if movement.idempotency_key:
+                    existing = movement.__class__.objects.filter(
+                        organization=movement.organization,
+                        idempotency_key=movement.idempotency_key
+                    ).first()
+
+                    if existing:
+                        logger.warning("stock.idempotent.hit", extra={
+                            "movement_id": existing.id,
+                            "key": movement.idempotency_key
+                        })
+                        return existing
 
                 movement.full_clean()
 
@@ -63,11 +62,6 @@ class StockDomainService:
                     movement.created_at = timezone.now()
 
                 movement.save_base(raw=True)
-
-                StockItem.objects.select_for_update().filter(
-                    organization=movement.organization,
-                    product=movement.product
-                )
 
                 StockDomainService._apply_stock(movement, StockItem)
 
@@ -115,15 +109,18 @@ class StockDomainService:
         return movement
 
     @staticmethod
-    def _lock_product_scope(movement):
-        if os.getenv("DISABLE_DB_LOCKS", "true") == "true":
-            return
-
+    def lock_products(organization_id, product_ids):
+        """
+        Bloqueo por (organización, producto) hasta el final de la transacción.
+        Siempre en orden de producto, para que dos transacciones con varios productos no se crucen.
+        Es reentrante: volver a pedirlo dentro de la misma transacción no bloquea.
+        """
         with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT pg_advisory_xact_lock(%s)",
-                [hash(f"{movement.organization_id}:{movement.product_id}")]
-            )
+            for product_id in sorted(set(product_ids)):
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(%s, %s)",
+                    [organization_id, product_id],
+                )
 
     @staticmethod
     def _get_stock_for_update(StockItem, movement, location):
@@ -135,7 +132,7 @@ class StockDomainService:
             )
         except StockItem.DoesNotExist:
             errors_total.labels(type="stock_not_found").inc()
-            raise ValidationError("Stock no existente para la operación.")
+            raise ValidationError("Stock insuficiente: no hay existencias de este producto en el almacén.")
 
     @staticmethod
     def _get_or_create_stock_for_update(StockItem, movement, location):

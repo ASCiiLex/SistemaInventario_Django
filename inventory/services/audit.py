@@ -67,16 +67,8 @@ def log_business_event(user, action, instance, extra=None):
     )
 
 
-def audit_order_sent(order, user, old_status):
-    log_status_change(user, order, "status", old_status, "sent")
-
-
-def audit_order_received(order, user, old_status):
-    log_status_change(user, order, "status", old_status, "received")
-
-
-def audit_order_cancelled(order, user, old_status):
-    log_status_change(user, order, "status", old_status, "cancelled")
+def audit_order_status(order, user, old_status):
+    log_status_change(user, order, "status", old_status, order.status)
 
 
 def audit_transfer_confirmed(transfer, user, old_status):
@@ -85,7 +77,7 @@ def audit_transfer_confirmed(transfer, user, old_status):
         "TRANSFER_CONFIRMED",
         transfer,
         {
-            "status": {"old": old_status, "new": "received"},
+            "status": {"old": old_status, "new": transfer.status},
             "quantity": transfer.quantity,
         },
     )

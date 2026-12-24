@@ -1,5 +1,6 @@
 import csv
 
+from django.core.exceptions import ValidationError
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.http import HttpResponse
@@ -99,12 +100,15 @@ def stockmovement_create(request):
 
         if form.is_valid():
             movement = form.save(commit=False)
-
-            # 🔥 FORZAR SOURCE TYPE
             movement.source_type = "manual"
 
-            movement.save()
-            return redirect(reverse("stockmovement_list"))
+            try:
+                movement.save()
+            except ValidationError as e:
+                # Errores del dominio (p. ej. stock insuficiente) al formulario, no un 500
+                form.add_error(None, e.messages)
+            else:
+                return redirect(reverse("stockmovement_list"))
     else:
         form = StockMovementForm(organization=request.organization)
 

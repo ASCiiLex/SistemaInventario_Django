@@ -113,25 +113,27 @@ class StockTransfer(models.Model):
     # CONFIRM (OUT)
     # ==========================================
 
+    def _lock(self):
+        """Bloquea la fila y recarga su estado: llamar dentro de transaction.atomic()."""
+        StockTransfer.objects.select_for_update().filter(pk=self.pk).first()
+        self.refresh_from_db()
+
     def confirm(self, user):
 
-        if self.status != "pending":
-            return self
-
-        logger.info("transfer.confirm.start", extra={
-            "transfer_id": self.id,
-            "product_id": self.product_id,
-            "qty": self.quantity,
-        })
-
-        old_status = self.status
-
         with transaction.atomic():
+            self._lock()
 
-            locked = StockTransfer.objects.select_for_update().get(pk=self.pk)
+            # Doble clic o confirmación ya hecha por otro: no se repite la salida
+            if self.status != "pending":
+                return self
 
-            if locked.status != "pending":
-                return locked
+            logger.info("transfer.confirm.start", extra={
+                "transfer_id": self.id,
+                "product_id": self.product_id,
+                "qty": self.quantity,
+            })
+
+            old_status = self.status
 
             StockMovement(
                 organization=self.organization,
@@ -144,18 +146,17 @@ class StockTransfer(models.Model):
                 idempotency_key=f"transfer:{self.id}:out"
             ).save()
 
-            locked.status = "in_transit"
-            locked.confirmed_by = user
-            locked.confirmed_at = timezone.now()
+            self.status = "in_transit"
+            self.confirmed_by = user
+            self.confirmed_at = timezone.now()
+            self.save(update_fields=["status", "confirmed_by", "confirmed_at"])
 
-            locked.save(update_fields=["status", "confirmed_by", "confirmed_at"])
+            audit_transfer_confirmed(self, user, old_status)
 
         metrics.info("transfer.confirmed", extra={
             "transfer_id": self.id,
             "qty": self.quantity,
         })
-
-        audit_transfer_confirmed(self, user, old_status)
 
         return self
 
@@ -165,25 +166,24 @@ class StockTransfer(models.Model):
 
     def receive_partial(self, user, qty):
 
-        if self.status != "in_transit":
-            raise ValidationError("La transferencia no está en tránsito.")
-
         if qty <= 0:
             raise ValidationError("Cantidad inválida.")
 
-        logger.info("transfer.receive.start", extra={
-            "transfer_id": self.id,
-            "qty": qty,
-        })
-
         with transaction.atomic():
+            self._lock()
 
-            locked = StockTransfer.objects.select_for_update().get(pk=self.pk)
+            if self.status != "in_transit":
+                raise ValidationError("La transferencia no está en tránsito.")
 
-            if qty > locked.pending_quantity:
+            logger.info("transfer.receive.start", extra={
+                "transfer_id": self.id,
+                "qty": qty,
+            })
+
+            if qty > self.pending_quantity:
                 logger.warning("transfer.over_receive_attempt", extra={
                     "transfer_id": self.id,
-                    "pending": locked.pending_quantity,
+                    "pending": self.pending_quantity,
                     "requested": qty,
                 })
                 raise ValidationError("No puedes recibir más de lo pendiente.")
@@ -196,16 +196,16 @@ class StockTransfer(models.Model):
                 transfer=self,
                 destination=self.destination,
                 quantity=qty,
-                idempotency_key=f"transfer:{self.id}:in:{locked.received_quantity}"
+                idempotency_key=f"transfer:{self.id}:in:{self.received_quantity}"
             ).save()
 
-            locked.received_quantity += qty
+            self.received_quantity += qty
 
-            if locked.is_fully_received:
-                locked.status = "completed"
-                locked.completed_at = timezone.now()
+            if self.is_fully_received:
+                self.status = "completed"
+                self.completed_at = timezone.now()
 
-            locked.save(update_fields=["received_quantity", "status", "completed_at"])
+            self.save(update_fields=["received_quantity", "status", "completed_at"])
 
         metrics.info("transfer.receive.success", extra={
             "transfer_id": self.id,
@@ -220,24 +220,27 @@ class StockTransfer(models.Model):
 
     def cancel(self, user):
 
-        if self.status != "pending":
-            raise ValidationError("Solo transferencias pendientes pueden cancelarse.")
+        with transaction.atomic():
+            self._lock()
 
-        logger.warning("transfer.cancel", extra={
-            "transfer_id": self.id
-        })
+            if self.status != "pending":
+                raise ValidationError("Solo transferencias pendientes pueden cancelarse.")
 
-        old_status = self.status
+            logger.warning("transfer.cancel", extra={
+                "transfer_id": self.id
+            })
 
-        self.status = "cancelled"
-        self.confirmed_by = user
-        self.save(update_fields=["status", "confirmed_by"])
+            old_status = self.status
+
+            self.status = "cancelled"
+            self.confirmed_by = user
+            self.save(update_fields=["status", "confirmed_by"])
+
+            audit_transfer_cancelled(self, user, old_status)
 
         metrics.info("transfer.cancelled", extra={
             "transfer_id": self.id
         })
-
-        audit_transfer_cancelled(self, user, old_status)
 
         return self
 

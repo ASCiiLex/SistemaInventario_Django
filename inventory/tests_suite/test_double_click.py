@@ -3,6 +3,7 @@ from inventory.tests_suite.base import BaseTestCase
 from products.models import Product
 from inventory.models.locations import Location
 from inventory.models.stock import StockItem
+from inventory.models.movements import StockMovement
 from inventory.models.transfers import StockTransfer
 
 
@@ -49,4 +50,7 @@ class DoubleClickTest(BaseTestCase):
 
         self.transfer.refresh_from_db()
 
-        assert self.transfer.status == "received"
+        # Confirmar deja la transferencia en tránsito y la salida se hace una sola vez
+        assert self.transfer.status == "in_transit"
+        assert StockMovement.objects.filter(transfer=self.transfer, movement_type="OUT").count() == 1
+        assert StockItem.objects.get(product=self.product, location=self.origin).quantity == 10

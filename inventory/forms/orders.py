@@ -68,6 +68,23 @@ class BaseOrderItemFormSet(forms.BaseInlineFormSet):
             if self.organization:
                 form.fields["product"].queryset = Product.objects.filter(organization=self.organization)
 
+    def clean(self):
+        super().clean()
+
+        # Lo recibido se calcula por producto: cada producto solo puede ir en una línea
+        seen = set()
+        for form in self.forms:
+            if not hasattr(form, "cleaned_data") or form.cleaned_data.get("DELETE"):
+                continue
+            product = form.cleaned_data.get("product")
+            if not product:
+                continue
+            if product.pk in seen:
+                raise forms.ValidationError(
+                    f"El mismo producto ({product}) aparece en dos líneas: junta las cantidades en una."
+                )
+            seen.add(product.pk)
+
 
 OrderItemFormSet = inlineformset_factory(
     Order,

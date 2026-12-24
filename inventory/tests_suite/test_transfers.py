@@ -43,7 +43,15 @@ class TransferTest(BaseTestCase):
         )
 
     def test_transfer_moves_stock(self):
+        # Confirmar saca el stock del origen; llega al destino al recibir
         self.transfer.confirm(self.user)
+
+        assert StockItem.objects.get(product=self.product, location=self.origin).quantity == 10
+        assert not StockItem.objects.filter(product=self.product, location=self.dest).exists()
+
+        self.transfer.receive_partial(self.user, 10)
+        self.transfer.refresh_from_db()
+        assert self.transfer.status == "completed"
 
         origin_stock = StockItem.objects.get(
             product=self.product,
