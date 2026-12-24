@@ -1,0 +1,9 @@
+# Configuración de despliegue en Railway (se aplica al desplegar desde main)
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+healthcheckPath = "/health/"
+healthcheckTimeout = 120
+restartPolicyType = "ON_FAILURE"
