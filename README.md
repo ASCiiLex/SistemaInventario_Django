@@ -37,11 +37,18 @@ source venv/bin/activate  # Windows: venv\Scripts\activate
 
 pip install -r requirements.txt
 
+cp .env.example .env        # valores locales, coinciden con docker-compose.yml
+docker compose up -d db     # PostgreSQL 16
+
 python manage.py migrate
 ./run_demo.sh
 
 python manage.py runserver
 ```
+
+`manage.py` usa `settings.dev`; WSGI, ASGI y Docker usan `settings.prod`, que exige `SECRET_KEY`.
+
+Tests: `python manage.py test` (necesita la base de datos de arriba).
 
 Abrir: http://127.0.0.1:8000
 
