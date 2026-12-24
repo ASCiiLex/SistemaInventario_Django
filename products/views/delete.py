@@ -1,3 +1,4 @@
+from django.contrib import messages
 from django.shortcuts import redirect, get_object_or_404
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -15,5 +16,19 @@ def product_delete(request, pk):
         pk=pk,
         organization=request.organization
     )
-    product.delete()
+
+    # Con historial, borrarlo arrastraría movimientos y transferencias y dejaría pedidos sin cerrar
+    if (
+        product.movements.exists()
+        or product.order_items.exists()
+        or product.transfers.exists()
+    ):
+        messages.error(
+            request,
+            f"No se puede eliminar «{product.name}»: tiene movimientos de stock, "
+            "pedidos o transferencias. Solo se pueden eliminar productos sin historial.",
+        )
+    else:
+        product.delete()
+
     return redirect(reverse("product_list"))
