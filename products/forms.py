@@ -2,6 +2,7 @@ from django import forms
 from .models import Product
 from categories.models import Category
 from suppliers.models import Supplier
+from core.forms import validate_unique_in_organization
 
 
 class ProductForm(forms.ModelForm):
@@ -37,7 +38,9 @@ class ProductForm(forms.ModelForm):
         }
 
     def clean_sku(self):
-        return self.cleaned_data["sku"].upper()
+        return validate_unique_in_organization(
+            self, "sku", self.cleaned_data["sku"].upper(), "Ya existe un producto con este SKU."
+        )
 
     def clean_min_stock(self):
         value = self.cleaned_data.get("min_stock")

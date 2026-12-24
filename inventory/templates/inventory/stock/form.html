@@ -20,27 +20,32 @@
         <div class="mb-3">
             <label>Producto</label>
             {{ form.product }}
+            {{ form.product.errors }}
         </div>
 
         <div class="mb-3">
             <label>Tipo</label>
             {{ form.movement_type }}
+            {{ form.movement_type.errors }}
         </div>
 
         <div class="mb-3">
             <label x-text="locationLabel"></label>
             {{ form.location }}
+            {{ form.location.errors }}
             <small class="text-muted d-block" x-text="locationHelp"></small>
         </div>
 
         <div class="mb-3">
             <label>Cantidad</label>
             {{ form.quantity }}
+            {{ form.quantity.errors }}
         </div>
 
         <div class="mb-3">
             <label>Nota</label>
             {{ form.note }}
+            {{ form.note.errors }}
         </div>
 
         <div class="d-flex gap-2 mt-2">

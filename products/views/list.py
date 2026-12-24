@@ -1,6 +1,6 @@
 from django.shortcuts import render
-from django.db.models import F, IntegerField, Sum, Value
-from django.db.models.functions import Cast, Substr, Coalesce
+from django.db.models import F, Sum, Value
+from django.db.models.functions import Coalesce
 
 from products.models import Product
 from categories.models import Category
@@ -49,32 +49,7 @@ def product_list(request):
             total_stock_db__lte=F("total_min_stock_db")
         )
 
-    sort = request.GET.get("sort")
-    direction = request.GET.get("dir", "asc")
-
-    if sort == "sku":
-        products = products.annotate(
-            sku_number=Cast(Substr("sku", 4), IntegerField())
-        )
-        order_field = "sku_number"
-
-    elif sort == "name":
-        products = products.annotate(
-            name_number=Cast(Substr("name", 9), IntegerField())
-        )
-        order_field = "name_number"
-
-    elif sort in ["total_stock_db", "total_min_stock_db"]:
-        order_field = sort
-
-    else:
-        products = view.apply_ordering(request, products)
-        order_field = None
-
-    if order_field:
-        if direction == "desc":
-            order_field = f"-{order_field}"
-        products = products.order_by(order_field)
+    products = view.apply_ordering(request, products)
 
     page_obj = view.paginate_queryset(request, products)
 

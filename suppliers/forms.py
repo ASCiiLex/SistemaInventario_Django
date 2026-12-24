@@ -1,5 +1,6 @@
 from django import forms
 from .models import Supplier
+from core.forms import validate_unique_in_organization
 
 
 class SupplierForm(forms.ModelForm):
@@ -10,6 +11,11 @@ class SupplierForm(forms.ModelForm):
     class Meta:
         model = Supplier
         fields = ["name", "contact_name", "email", "phone", "address"]
+
+    def clean_name(self):
+        return validate_unique_in_organization(
+            self, "name", self.cleaned_data["name"], "Ya existe un proveedor con este nombre."
+        )
 
     def save(self, commit=True):
         instance = super().save(commit=False)

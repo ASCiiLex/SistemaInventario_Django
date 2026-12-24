@@ -15,7 +15,7 @@ class UniquePerOrganizationTest(OrgTestCase):
         super().setUpTestData()
         Product.objects.create(organization=cls.org, name="Alfa", sku="A-1")
         Supplier.objects.create(organization=cls.org, name="Prov")
-        Category.objects.create(organization=cls.org, name="Cat")
+        cls.category = Category.objects.create(organization=cls.org, name="Cat")
         Location.objects.create(organization=cls.org, name="Central")
 
     def setUp(self):
@@ -23,7 +23,7 @@ class UniquePerOrganizationTest(OrgTestCase):
 
     def test_duplicate_sku_shows_form_error(self):
         response = self.client.post(reverse("product_create"), {
-            "name": "Otro", "sku": "a-1", "min_stock": 0, "cost_price": 0, "sale_price": 0,
+            "name": "Otro", "sku": "a-1", "category": self.category.pk, "min_stock": 0, "cost_price": 0, "sale_price": 0,
         })
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Ya existe")
@@ -32,14 +32,14 @@ class UniquePerOrganizationTest(OrgTestCase):
     def test_same_sku_in_other_organization_is_allowed(self):
         Product.objects.create(organization=self.other_org, name="Ajeno", sku="Z-9")
         response = self.client.post(reverse("product_create"), {
-            "name": "Mío", "sku": "Z-9", "min_stock": 0, "cost_price": 0, "sale_price": 0,
+            "name": "Mío", "sku": "Z-9", "category": self.category.pk, "min_stock": 0, "cost_price": 0, "sale_price": 0,
         })
         self.assertEqual(response.status_code, 302)
 
     def test_editing_keeps_own_sku(self):
         product = Product.objects.get(sku="A-1")
         response = self.client.post(reverse("product_edit", args=[product.pk]), {
-            "name": "Alfa 2", "sku": "A-1", "min_stock": 0, "cost_price": 0, "sale_price": 0,
+            "name": "Alfa 2", "sku": "A-1", "category": self.category.pk, "min_stock": 0, "cost_price": 0, "sale_price": 0,
         })
         self.assertEqual(response.status_code, 302)
 

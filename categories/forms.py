@@ -1,5 +1,6 @@
 from django import forms
 from .models import Category
+from core.forms import validate_unique_in_organization
 
 
 class CategoryForm(forms.ModelForm):
@@ -15,6 +16,11 @@ class CategoryForm(forms.ModelForm):
     class Meta:
         model = Category
         fields = ["name", "description", "parent"]
+
+    def clean_name(self):
+        return validate_unique_in_organization(
+            self, "name", self.cleaned_data["name"], "Ya existe una categoría con este nombre."
+        )
 
     def save(self, commit=True):
         instance = super().save(commit=False)
