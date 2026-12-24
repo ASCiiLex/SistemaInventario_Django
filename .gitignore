@@ -26,3 +26,6 @@ media/
 # OS
 .DS_Store
 Thumbs.db
+
+# Enlace local de la CLI de Railway
+.railway/
