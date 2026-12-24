@@ -103,6 +103,9 @@ DATABASES = {
         "HOST": os.getenv("DB_HOST", "localhost"),
         "PORT": os.getenv("DB_PORT", "5432"),
         "CONN_MAX_AGE": 60,
+        # Los desplegables recorren su queryset con .iterator(): sin esto, cada uno abre un cursor
+        # de servidor (DECLARE/FETCH/CLOSE), que son varias idas y vueltas con la base de datos
+        "DISABLE_SERVER_SIDE_CURSORS": True,
     }
 }
 

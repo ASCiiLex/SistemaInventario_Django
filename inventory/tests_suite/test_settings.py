@@ -50,6 +50,7 @@ class SettingsTest(SimpleTestCase):
         with mock.patch.dict(os.environ, env):
             prod = importlib.reload(importlib.import_module("sistema_inventario.settings.prod"))
         self.assertEqual(prod.DATABASES["default"]["CONN_MAX_AGE"], 0)
+        self.assertTrue(prod.DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"])
         self.assertEqual(prod.DATABASES["default"]["OPTIONS"]["sslmode"], "require")
 
     def test_every_static_reference_exists(self):

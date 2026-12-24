@@ -28,6 +28,7 @@ if DATABASE_URL:
             DATABASE_URL,
             conn_max_age=0,
             ssl_require=os.getenv("DATABASE_SSL_REQUIRE", "True").lower() == "true",
+            disable_server_side_cursors=True,
         )
     }
 
