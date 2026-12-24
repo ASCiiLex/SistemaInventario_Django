@@ -7,7 +7,7 @@ class StockImportForm(forms.Form):
     def clean_csv_file(self):
         file = self.cleaned_data["csv_file"]
 
-        if not file.name.endswith(".csv"):
+        if not file.name.lower().endswith(".csv"):
             raise forms.ValidationError("El archivo debe ser CSV.")
 
         if file.size > 2 * 1024 * 1024:
