@@ -36,6 +36,16 @@ class DemoCreationTest(DemoTestCase):
         with self.settings(DEMO_ENABLED=False):
             self.assertNotContains(self.client.get(reverse("login")), "Entrar en la demo")
 
+    def test_button_is_a_plain_post_form_with_waiting_state(self):
+        page = self.client.get(reverse("login")).content.decode()
+        form = page[page.index('<form method="post" action="/demo/"'):]
+        form = form[:form.index("</form>")]
+        # Funciona sin JavaScript: POST con CSRF y botón de envío normal
+        self.assertIn("csrfmiddlewaretoken", form)
+        self.assertIn('<button class="btn btn-outline-success w-100" id="demo-button">Entrar en la demo</button>', form)
+        self.assertIn("Preparando tu demo…", page)
+        self.assertIn('addEventListener("pageshow"', page)
+
     def test_disabled_returns_404(self):
         with self.settings(DEMO_ENABLED=False):
             self.assertEqual(start_demo(self.client).status_code, 404)

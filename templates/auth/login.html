@@ -44,10 +44,37 @@
             <div class="alert alert-warning py-2">{{ demo_error }}</div>
         {% endif %}
 
-        <form method="post" action="{% url 'demo_start' %}">
+        <form method="post" action="{% url 'demo_start' %}" id="demo-form">
             {% csrf_token %}
-            <button class="btn btn-outline-success w-100">Entrar en la demo</button>
+            <button class="btn btn-outline-success w-100" id="demo-button">Entrar en la demo</button>
         </form>
+        <script>
+        // Sin JavaScript el formulario funciona igual; con él, un solo envío y aviso de espera
+        (function () {
+            var form = document.getElementById("demo-form");
+            var button = document.getElementById("demo-button");
+            var label = button.textContent;
+
+            form.addEventListener("submit", function (event) {
+                if (form.dataset.sending) {
+                    event.preventDefault();
+                    return;
+                }
+                form.dataset.sending = "true";
+                button.disabled = true;
+                button.setAttribute("aria-busy", "true");
+                button.textContent = "Preparando tu demo…";
+            });
+
+            // Al volver con «atrás» el navegador puede restaurar la página tal como quedó
+            window.addEventListener("pageshow", function () {
+                delete form.dataset.sending;
+                button.disabled = false;
+                button.removeAttribute("aria-busy");
+                button.textContent = label;
+            });
+        })();
+        </script>
         <p class="text-muted small text-center mt-2 mb-0">
             Sin registro: una empresa de prueba solo para ti, con datos ficticios.
         </p>
