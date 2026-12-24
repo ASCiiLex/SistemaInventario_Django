@@ -1,8 +1,12 @@
 """
 Datos ficticios de una ferretería para la demo y para el seed local.
 
-Todo el stock entra y sale con StockMovement (StockDomainService), y los pedidos y las
-transferencias usan sus acciones de dominio: el stock cuadra con los movimientos y queda auditoría.
+Se simula en memoria la historia de 30 días (stock inicial, ventas, reposiciones, pedidos y
+transferencias) y se guarda todo en bloque, ya en su estado final, con su auditoría fechada en
+cada operación. No pasa por StockDomainService ni por las señales: con la latencia de la base de
+datos en Railway, guardar movimiento a movimiento costaba miles de consultas. Las cantidades, los
+estados y las claves de idempotencia son los que dejaría el dominio, así que las operaciones reales
+siguen funcionando sobre estos datos (lo comprueban los tests de demo/tests.py).
 """
 import random
 from datetime import timedelta
@@ -12,8 +16,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from categories.models import Category
-from inventory.middleware.audit_user import get_current_user, set_current_user
-from inventory.models import Location, Order, OrderItem, StockMovement, StockTransfer
+from inventory.models import AuditLog, Location, Order, OrderItem, StockItem, StockMovement, StockTransfer
+from inventory.services.audit_serializer import serialize_instance
 from notifications.services import sync_notifications_for_org
 from products.models import Product
 from suppliers.models import Supplier
@@ -51,154 +55,280 @@ LOW_STOCK = [("ELE-003", 1, 8), ("PIN-001", 0, 2), ("HER-001", 2, 1)]
 
 HISTORY_DAYS = 30
 
+DAY, HOUR = timedelta(days=1), timedelta(hours=1)
+
+# (proveedor, almacén, líneas, creado, enviado, recibido, lo recibido por SKU)
+ORDERS = [
+    (0, 1, [("ELE-003", 60), ("ELE-001", 40)], 1 * DAY, None, None, {}),
+    (1, 0, [("PIN-001", 10), ("PIN-002", 20)], 4 * DAY, 3 * DAY, None, {}),
+    (2, 0, [("FIJ-001", 50), ("FIJ-002", 40)], 9 * DAY, 8 * DAY, 3 * DAY, {"FIJ-001": 50, "FIJ-002": 15}),
+    (0, 2, [("HER-002", 12), ("ELE-004", 10)], 15 * DAY, 14 * DAY, 8 * DAY, {"HER-002": 12, "ELE-004": 10}),
+]
+
+# (SKU, origen, destino, cantidad, quién, creada, confirmada, recibida, nota)
+TRANSFERS = [
+    ("HER-003", 0, 1, 4, "staff", 2 * HOUR, None, None, "Reponer el lineal de la tienda"),
+    ("ELE-002", 0, 2, 2, "manager", 48 * HOUR, 47 * HOUR, None, ""),
+    ("PIN-003", 0, 1, 10, "manager", 144 * HOUR, 143 * HOUR, 120 * HOUR, ""),
+]
+
 
 def populate(org, owner, manager, staff, seed=2026):
-    """Crea el catálogo, 30 días de movimientos, pedidos y transferencias en la organización."""
-    rng = random.Random(seed)
-    now = timezone.now()
-    previous_user = get_current_user()
+    """Crea el catálogo, 30 días de movimientos, pedidos, transferencias, auditoría y avisos."""
+    with transaction.atomic():
+        _DemoBuilder(org, {"owner": owner, "manager": manager, "staff": staff}, seed).build()
+        sync_notifications_for_org(org)
 
-    try:
-        with transaction.atomic():
-            set_current_user(owner)
-            locations = [Location.objects.create(organization=org, name=n) for n in LOCATIONS]
-            categories = [Category.objects.create(organization=org, name=n) for n in CATEGORIES]
-            suppliers = [
-                Supplier.objects.create(
-                    organization=org, name=name, contact_name=contact, lead_time_days=days,
-                    email=f"pedidos@{name.split()[-1].lower()}.example.com",
-                )
-                for name, contact, days in SUPPLIERS
+
+class _DemoBuilder:
+    def __init__(self, org, users, seed):
+        self.org = org
+        self.users = users
+        self.rng = random.Random(seed)
+        self.now = timezone.now()
+        self.stock = {}       # (producto, almacén) -> cantidad en ese momento de la simulación
+        self.items = {}       # (producto, almacén) -> StockItem
+        self.movements = []
+        self.audit = []       # (acción, objeto, cambios o None para serializarlo, campos a sobrescribir, usuario, fecha)
+
+    # ------------------------------------------------------------------
+    # Orquestación
+    # ------------------------------------------------------------------
+
+    def build(self):
+        self._catalog()
+        self._orders_and_transfers()
+        self._history()
+
+        for key, item in self.items.items():
+            item.quantity = self.stock[key]
+        StockItem.objects.bulk_create(self.items.values())
+        _bulk_create_dated(StockMovement, self.movements)
+        self._save_audit()
+
+    def _record(self, action, obj, user, when, changes=None, overrides=None):
+        self.audit.append((action, obj, changes, overrides or {}, self.users[user], when))
+
+    def _save_audit(self):
+        logs = []
+        for action, obj, changes, overrides, user, when in self.audit:
+            if changes is None:
+                changes = {**serialize_instance(obj), **overrides}
+            logs.append(AuditLog(
+                organization=self.org, user=user, action=action,
+                model_name=type(obj).__name__, object_id=obj.pk, changes=changes, created_at=when,
+            ))
+        _bulk_create_dated(AuditLog, logs)
+
+    # ------------------------------------------------------------------
+    # Catálogo, pedidos y transferencias (en su estado final)
+    # ------------------------------------------------------------------
+
+    def _catalog(self):
+        org, start = self.org, self.now - HISTORY_DAYS * DAY - HOUR
+        self.locations = Location.objects.bulk_create([Location(organization=org, name=n) for n in LOCATIONS])
+        categories = Category.objects.bulk_create([Category(organization=org, name=n) for n in CATEGORIES])
+        self.suppliers = Supplier.objects.bulk_create([
+            Supplier(
+                organization=org, name=name, contact_name=contact, lead_time_days=days,
+                email=f"pedidos@{name.split()[-1].lower()}.example.com",
+            )
+            for name, contact, days in SUPPLIERS
+        ])
+        products = Product.objects.bulk_create([
+            Product(
+                organization=org, name=name, sku=sku,
+                category=categories[cat], supplier=self.suppliers[sup],
+                cost_price=Decimal(cost), sale_price=Decimal(sale), min_stock=min_stock,
+            )
+            for name, sku, cat, sup, cost, sale, min_stock, _ in PRODUCTS
+        ])
+        self.products = {p.sku: p for p in products}
+
+        for obj in [*self.locations, *products]:
+            self._record("CREATE", obj, "owner", start)
+
+    def _orders_and_transfers(self):
+        org, now = self.org, self.now
+
+        self.orders = []
+        for sup, loc, lines, created, sent, received, receipt in ORDERS:
+            expected = sum(qty for _, qty in lines)
+            got = sum(receipt.values())
+            status = "pending" if not sent else "sent" if not got else "received" if got == expected else "partially_received"
+            order = Order(
+                organization=org, supplier=self.suppliers[sup], location=self.locations[loc], status=status,
+                sent_at=now - sent if sent else None,
+                received_at=now - received if status == "received" else None,
+                created_at=now - created,
+            )
+            order.lines = [
+                OrderItem(organization=org, order=order, product=self.products[sku], quantity=qty,
+                          cost_price=self.products[sku].cost_price)
+                for sku, qty in lines
             ]
-            products = {
-                sku: Product.objects.create(
-                    organization=org, name=name, sku=sku,
-                    category=categories[cat], supplier=suppliers[sup],
-                    cost_price=Decimal(cost), sale_price=Decimal(sale), min_stock=min_stock,
-                )
-                for name, sku, cat, sup, cost, sale, min_stock, _ in PRODUCTS
-            }
+            order.plan = (sent, received, receipt)
+            self.orders.append(order)
+        _bulk_create_dated(Order, self.orders)
+        OrderItem.objects.bulk_create([line for order in self.orders for line in order.lines])
 
-            stock = _history(org, products, locations, staff, rng, now)
-            _force_low_stock(org, products, locations, stock, staff, now)
-            _orders(org, products, locations, suppliers, manager, now)
-            _transfers(org, products, locations, manager, staff, now)
+        self.transfers = []
+        for sku, origin, destination, qty, user, created, confirmed, received, note in TRANSFERS:
+            status = "pending" if not confirmed else "completed" if received else "in_transit"
+            transfer = StockTransfer(
+                organization=org, product=self.products[sku],
+                origin=self.locations[origin], destination=self.locations[destination],
+                quantity=qty, received_quantity=qty if received else 0, note=note, status=status,
+                created_by=self.users[user],
+                confirmed_by=self.users[user] if confirmed else None,
+                confirmed_at=now - confirmed if confirmed else None,
+                completed_at=now - received if received else None,
+                created_at=now - created,
+            )
+            transfer.plan = (user, confirmed, received)
+            self.transfers.append(transfer)
+        _bulk_create_dated(StockTransfer, self.transfers)
 
-            sync_notifications_for_org(org)
-    finally:
-        set_current_user(previous_user)
+    # ------------------------------------------------------------------
+    # Historia: todo lo que mueve stock, en orden de fecha
+    # ------------------------------------------------------------------
+
+    def _history(self):
+        start = self.now - HISTORY_DAYS * DAY
+        for _, sku, *_, initial in PRODUCTS:
+            for loc, qty in zip(self.locations, initial):
+                self._move(sku, "IN", loc, qty, start, "staff", note="Stock inicial")
+
+        events = self._scheduled_events()
+        min_by_sku = {sku: min_stock for _, sku, _, _, _, _, min_stock, _ in PRODUCTS}
+
+        for day in range(HISTORY_DAYS - 1, 0, -1):
+            moment = self.now - day * DAY - self.rng.randint(0, 8) * HOUR
+            while events and events[0][0] <= moment:
+                events.pop(0)[1]()
+
+            for sku in self.rng.sample(sorted(self.products), 2):
+                loc = self.rng.choice(self.locations)
+                available = self.stock[(self.products[sku].pk, loc.pk)] - min_by_sku[sku]
+                if available > 0:
+                    qty = self.rng.randint(1, max(1, available // 3))
+                    self._move(sku, "OUT", loc, qty, moment, "staff", note="Venta")
+
+            if day % 7 == 0:
+                sku = self.rng.choice(sorted(self.products))
+                self._move(sku, "IN", self.locations[0], min_by_sku[sku] * 2, moment, "staff", note="Reposición")
+
+        for _, event in events:
+            event()
+
+    def _scheduled_events(self):
+        now, events = self.now, []
+
+        for order in self.orders:
+            sent, received, receipt = order.plan
+            events.append((order.created_at, lambda o=order: self._order_created(o)))
+            if sent:
+                events.append((now - sent, lambda o=order: self._record(
+                    "STATUS_CHANGE", o, "manager", o.sent_at, changes={"status": {"old": "pending", "new": "sent"}})))
+            if received:
+                events.append((now - received, lambda o=order, w=now - received: self._order_received(o, w)))
+
+        for transfer in self.transfers:
+            user, confirmed, received = transfer.plan
+            events.append((transfer.created_at, lambda t=transfer, u=user: self._record(
+                "CREATE", t, u, t.created_at, overrides={
+                    "status": "pending", "received_quantity": 0,
+                    "confirmed_by": None, "confirmed_at": None, "completed_at": None,
+                })))
+            if confirmed:
+                events.append((transfer.confirmed_at, lambda t=transfer, u=user: self._transfer_confirmed(t, u)))
+            if received:
+                events.append((transfer.completed_at, lambda t=transfer, u=user: self._transfer_received(t, u)))
+
+        events.append((now - 6 * HOUR, self._force_low_stock))
+        return sorted(events, key=lambda e: e[0])
+
+    def _order_created(self, order):
+        self._record("CREATE", order, "manager", order.created_at,
+                     overrides={"status": "pending", "sent_at": None, "received_at": None})
+        for line in order.lines:
+            self._record("CREATE", line, "manager", order.created_at)
+
+    def _order_received(self, order, when):
+        _, _, receipt = order.plan
+        for line in sorted(order.lines, key=lambda l: l.product.pk):
+            qty = receipt.get(line.product.sku)
+            if qty:
+                self._move(line.product.sku, "IN", order.location, qty, when, "manager", source="order",
+                           order=order, key=f"order:{order.pk}:{line.product.pk}:0")
+        self._record("STATUS_CHANGE", order, "manager", when,
+                     changes={"status": {"old": "sent", "new": order.status}})
+
+    def _transfer_confirmed(self, transfer, user):
+        when = transfer.confirmed_at
+        self._move(transfer.product.sku, "OUT", transfer.origin, transfer.quantity, when, user,
+                   source="transfer", transfer=transfer, key=f"transfer:{transfer.pk}:out")
+        self._record("UPDATE", transfer, user, when, changes={
+            "status": {"old": "pending", "new": "in_transit"},
+            "confirmed_by": {"old": None, "new": self.users[user].pk},
+            "confirmed_at": {"old": None, "new": str(when)},
+        })
+        self._record("TRANSFER_CONFIRMED", transfer, user, when, changes={
+            "status": {"old": "pending", "new": "in_transit"}, "quantity": transfer.quantity,
+        })
+
+    def _transfer_received(self, transfer, user):
+        when = transfer.completed_at
+        self._move(transfer.product.sku, "IN", transfer.destination, transfer.quantity, when, user,
+                   source="transfer", transfer=transfer, key=f"transfer:{transfer.pk}:in:0")
+        self._record("UPDATE", transfer, user, when, changes={
+            "received_quantity": {"old": 0, "new": transfer.quantity},
+            "status": {"old": "in_transit", "new": "completed"},
+            "completed_at": {"old": None, "new": str(when)},
+        })
+
+    def _force_low_stock(self):
+        when = self.now - 6 * HOUR
+        for sku, loc_index, target in LOW_STOCK:
+            loc = self.locations[loc_index]
+            qty = self.stock[(self.products[sku].pk, loc.pk)] - target
+            if qty > 0:
+                self._move(sku, "OUT", loc, qty, when, "staff", note="Venta")
+
+    def _move(self, sku, kind, location, qty, when, user, note="", source="manual",
+              order=None, transfer=None, key=None):
+        """Un movimiento como lo aplicaría StockDomainService: nunca deja stock negativo."""
+        product = self.products[sku]
+        slot = (product.pk, location.pk)
+        old = self.stock.get(slot, 0)
+        new = old + qty if kind == "IN" else old - qty
+        if new < 0:
+            raise ValueError(f"Datos de ejemplo incoherentes: {sku} quedaría negativo en {location.name}")
+
+        item = self.items.get(slot)
+        if item is None:
+            item = self.items[slot] = StockItem(
+                organization=self.org, product=product, location=location, quantity=0, min_stock=product.min_stock,
+            )
+            self._record("CREATE", item, user, when, overrides={"quantity": 0})
+        self.stock[slot] = new
+
+        movement = StockMovement(
+            organization=self.org, product=product, movement_type=kind, source_type=source,
+            order=order, transfer=transfer,
+            origin=location if kind == "OUT" else None,
+            destination=location if kind == "IN" else None,
+            quantity=qty, note=note, idempotency_key=key, created_at=when,
+        )
+        self.movements.append(movement)
+        self._record("CREATE", movement, user, when)
+        self._record("UPDATE", item, user, when, changes={"quantity": {"old": old, "new": new}})
 
 
-def _move(org, product, kind, location, qty, when, note=""):
-    StockMovement(
-        organization=org,
-        product=product,
-        movement_type=kind,
-        origin=location if kind == "OUT" else None,
-        destination=location if kind == "IN" else None,
-        quantity=qty,
-        note=note,
-        created_at=when,
-    ).save()
-
-
-def _history(org, products, locations, user, rng, now):
-    """Entrada inicial hace 30 días, ventas casi a diario y alguna reposición."""
-    set_current_user(user)
-    stock = {}
-    start = now - timedelta(days=HISTORY_DAYS)
-
-    for name, sku, *_, initial in PRODUCTS:
-        for loc, qty in zip(locations, initial):
-            _move(org, products[sku], "IN", loc, qty, start, "Stock inicial")
-            stock[(sku, loc.pk)] = qty
-
-    min_by_sku = {sku: min_stock for _, sku, _, _, _, _, min_stock, _ in PRODUCTS}
-
-    for day in range(HISTORY_DAYS - 1, 0, -1):
-        moment = now - timedelta(days=day, hours=rng.randint(0, 8))
-        for sku in rng.sample(sorted(products), 2):
-            loc = rng.choice(locations)
-            available = stock[(sku, loc.pk)] - min_by_sku[sku]
-            if available <= 0:
-                continue
-            qty = rng.randint(1, max(1, available // 3))
-            _move(org, products[sku], "OUT", loc, qty, moment, "Venta")
-            stock[(sku, loc.pk)] -= qty
-
-        if day % 7 == 0:
-            sku = rng.choice(sorted(products))
-            loc = locations[0]
-            qty = min_by_sku[sku] * 2
-            _move(org, products[sku], "IN", loc, qty, moment, "Reposición")
-            stock[(sku, loc.pk)] += qty
-
-    return stock
-
-
-def _force_low_stock(org, products, locations, stock, user, now):
-    set_current_user(user)
-    for sku, loc_index, target in LOW_STOCK:
-        loc = locations[loc_index]
-        qty = stock[(sku, loc.pk)] - target
-        if qty > 0:
-            _move(org, products[sku], "OUT", loc, qty, now - timedelta(hours=6), "Venta")
-            stock[(sku, loc.pk)] = target
-
-
-def _new_order(org, supplier, location, lines, days_ago, now):
-    order = Order.objects.create(organization=org, supplier=supplier, location=location)
-    for product, qty in lines:
-        OrderItem.objects.create(order=order, product=product, quantity=qty, cost_price=product.cost_price)
-    Order.objects.filter(pk=order.pk).update(created_at=now - timedelta(days=days_ago))
-    return order
-
-
-def _backdate_receipts(order, when):
-    order.movements.update(created_at=when)
-
-
-def _orders(org, products, locations, suppliers, user, now):
-    """Un pedido en cada estado: pendiente, enviado, recibido en parte y recibido."""
-    set_current_user(user)
-    p = products
-
-    _new_order(org, suppliers[0], locations[1], [(p["ELE-003"], 60), (p["ELE-001"], 40)], 1, now)
-
-    sent = _new_order(org, suppliers[1], locations[0], [(p["PIN-001"], 10), (p["PIN-002"], 20)], 4, now)
-    sent.mark_as_sent(user)
-
-    partial = _new_order(org, suppliers[2], locations[0], [(p["FIJ-001"], 50), (p["FIJ-002"], 40)], 9, now)
-    partial.mark_as_sent(user)
-    partial.receive_items(user, [{"product": p["FIJ-001"], "quantity": 50}, {"product": p["FIJ-002"], "quantity": 15}])
-    _backdate_receipts(partial, now - timedelta(days=3))
-
-    received = _new_order(org, suppliers[0], locations[2], [(p["HER-002"], 12), (p["ELE-004"], 10)], 15, now)
-    received.mark_as_sent(user)
-    received.receive_items(user, [{"product": p["HER-002"], "quantity": 12}, {"product": p["ELE-004"], "quantity": 10}])
-    _backdate_receipts(received, now - timedelta(days=8))
-
-
-def _transfers(org, products, locations, manager, staff, now):
-    """Una transferencia pendiente, una en tránsito y una completada."""
-    central, tienda, norte = locations
-
-    set_current_user(staff)
-    StockTransfer.objects.create(
-        organization=org, product=products["HER-003"], origin=central, destination=tienda,
-        quantity=4, created_by=staff, note="Reponer el lineal de la tienda",
-    )
-
-    set_current_user(manager)
-    in_transit = StockTransfer.objects.create(
-        organization=org, product=products["ELE-002"], origin=central, destination=norte,
-        quantity=2, created_by=manager,
-    )
-    in_transit.confirm(manager)
-
-    done = StockTransfer.objects.create(
-        organization=org, product=products["PIN-003"], origin=central, destination=tienda,
-        quantity=10, created_by=manager,
-    )
-    done.confirm(manager)
-    done.receive_partial(manager, 10)
+def _bulk_create_dated(model, objs):
+    """bulk_create pone created_at = ahora (auto_now_add): se guardan las fechas simuladas y se restauran."""
+    dates = [obj.created_at for obj in objs]
+    model.objects.bulk_create(objs)
+    for obj, when in zip(objs, dates):
+        obj.created_at = when
+    model.objects.bulk_update(objs, ["created_at"])

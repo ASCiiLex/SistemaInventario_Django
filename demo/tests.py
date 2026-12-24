@@ -325,3 +325,112 @@ class ClientIpTest(TestCase):
             "192.0.2.4",
         )
         self.assertEqual(self.ip(HTTP_X_REAL_IP=" 2001:db8::1 "), "2001:db8::1")
+
+
+class DemoBulkDataTest(DemoTestCase):
+    """La demo se guarda en bloque: los datos tienen que quedar como los dejaría el dominio."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.org, cls.owner = create_demo()
+
+    def test_creation_query_budget(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as ctx:
+            create_demo()
+        self.assertLessEqual(len(ctx.captured_queries), 100)
+
+    def test_stock_never_negative_over_time(self):
+        running = {}
+        for m in StockMovement.objects.filter(organization=self.org).order_by("created_at", "pk"):
+            if m.movement_type == "IN":
+                running[(m.product_id, m.destination_id)] = running.get((m.product_id, m.destination_id), 0) + m.quantity
+            else:
+                slot = (m.product_id, m.origin_id)
+                running[slot] = running.get(slot, 0) - m.quantity
+                self.assertGreaterEqual(running[slot], 0, f"{m.product.sku} el {m.created_at}")
+
+    def test_orders_match_their_movements(self):
+        for order in Order.objects.filter(organization=self.org).prefetch_related("items"):
+            expected = sum(i.quantity for i in order.items.all())
+            received = order.total_received
+            for item in order.items.all():
+                self.assertLessEqual(item.received_quantity, item.quantity)
+            expected_status = {
+                "pending": received == 0 and order.sent_at is None,
+                "sent": received == 0 and order.sent_at is not None,
+                "partially_received": 0 < received < expected,
+                "received": received == expected and order.received_at is not None,
+            }
+            self.assertTrue(expected_status[order.status], f"pedido {order.pk} {order.status}")
+            self.assertTrue(order.created_at <= (order.sent_at or order.created_at) <= timezone.now())
+
+    def test_transfers_match_their_movements(self):
+        for transfer in StockTransfer.objects.filter(organization=self.org):
+            outs = transfer.movements.filter(movement_type="OUT")
+            ins = transfer.movements.filter(movement_type="IN").aggregate(s=Sum("quantity"))["s"] or 0
+            confirmed = transfer.status in ("in_transit", "completed")
+            self.assertEqual(outs.count(), 1 if confirmed else 0, transfer.status)
+            if confirmed:
+                self.assertEqual(outs.get().quantity, transfer.quantity)
+            self.assertEqual(ins, transfer.received_quantity)
+            self.assertEqual(transfer.status == "completed", transfer.received_quantity == transfer.quantity)
+
+    def test_audit_dates_follow_operations(self):
+        logs = AuditLog.objects.filter(organization=self.org)
+        self.assertLess(logs.order_by("created_at").first().created_at, timezone.now() - timedelta(days=29))
+        received = Order.objects.get(organization=self.org, status="received")
+        change = logs.get(model_name="Order", object_id=received.pk, action="STATUS_CHANGE", changes__status__new="received")
+        self.assertAlmostEqual(change.created_at, received.received_at, delta=timedelta(seconds=1))
+        for movement in StockMovement.objects.filter(organization=self.org)[:20]:
+            log = logs.get(model_name="StockMovement", object_id=movement.pk, action="CREATE")
+            self.assertEqual(log.created_at, movement.created_at)
+
+
+class DemoRealOperationsTest(DemoTestCase):
+    """Sobre una demo creada en bloque, las acciones reales del dominio siguen funcionando."""
+
+    def setUp(self):
+        super().setUp()
+        self.org, self.owner = create_demo()
+
+    def test_receive_sent_and_complete_partial_order(self):
+        sent = Order.objects.get(organization=self.org, status="sent")
+        sent.receive_items(self.owner, [{"product": i.product, "quantity": i.quantity} for i in sent.items.all()])
+        sent.refresh_from_db()
+        self.assertEqual(sent.status, "received")
+
+        partial = Order.objects.get(organization=self.org, status="partially_received")
+        pending = [{"product": i.product, "quantity": i.pending_quantity} for i in partial.items.all() if i.pending_quantity]
+        partial.receive_items(self.owner, pending)
+        partial.refresh_from_db()
+        self.assertEqual(partial.status, "received")
+        self.assertEqual(partial.total_received, sum(i.quantity for i in partial.items.all()))
+
+    def test_confirm_and_receive_transfers(self):
+        pending = StockTransfer.objects.get(organization=self.org, status="pending")
+        pending.confirm(self.owner)
+        pending.receive_partial(self.owner, pending.quantity)
+        pending.refresh_from_db()
+        self.assertEqual(pending.status, "completed")
+
+        in_transit = StockTransfer.objects.get(organization=self.org, status="in_transit")
+        in_transit.receive_partial(self.owner, in_transit.quantity)
+        in_transit.refresh_from_db()
+        self.assertEqual(in_transit.status, "completed")
+
+    def test_manual_movements_and_stock_still_add_up(self):
+        item = StockItem.objects.filter(organization=self.org, quantity__gt=0).first()
+        StockMovement(
+            organization=self.org, product=item.product, movement_type="OUT",
+            origin=item.location, quantity=item.quantity,
+        ).save()
+        item.refresh_from_db()
+        self.assertEqual(item.quantity, 0)
+        with self.assertRaises(Exception):
+            StockMovement(
+                organization=self.org, product=item.product, movement_type="OUT",
+                origin=item.location, quantity=1,
+            ).save()

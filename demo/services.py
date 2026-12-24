@@ -34,9 +34,11 @@ def create_demo():
             owner=owner,
             demo_expires_at=timezone.now() + DEMO_TTL,
         )
-        Membership.objects.create(user=owner, organization=org, role=Membership.Roles.OWNER)
-        Membership.objects.create(user=manager, organization=org, role=Membership.Roles.MANAGER)
-        Membership.objects.create(user=staff, organization=org, role=Membership.Roles.STAFF)
+        Membership.objects.bulk_create([
+            Membership(user=owner, organization=org, role=Membership.Roles.OWNER),
+            Membership(user=manager, organization=org, role=Membership.Roles.MANAGER),
+            Membership(user=staff, organization=org, role=Membership.Roles.STAFF),
+        ])
 
         populate(org, owner, manager, staff)
 
