@@ -1,0 +1,7 @@
+{% extends "errors/layout.html" %}
+{# Se renderiza sin request ni base de datos: la conexión es justo lo que falla #}
+
+{% block head %}<meta http-equiv="refresh" content="5">{% endblock %}
+{% block title %}Despertando{% endblock %}
+{% block heading %}La base de datos se está despertando{% endblock %}
+{% block message %}La demo estaba en reposo. Esta página se recargará sola en 5 segundos.{% endblock %}

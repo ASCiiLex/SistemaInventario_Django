@@ -3,6 +3,7 @@ import time
 
 from django.db import OperationalError, connection
 from django.http import HttpResponse
+from django.template.loader import render_to_string
 
 logger = logging.getLogger("inventory.domain")
 
@@ -21,14 +22,22 @@ class DatabaseWakeMiddleware:
 
     def __call__(self, request):
         if not request.path.startswith(self.EXEMPT_PREFIXES) and not self._connect():
+            return self._waking_response(request)
+        return self.get_response(request)
+
+    def _waking_response(self, request):
+        if request.method == "GET" and not request.headers.get("HX-Request"):
+            # Página completa: HTML de la app que se recarga sola. Sin request, no corren context processors
+            response = HttpResponse(render_to_string("errors/db_waking.html"), status=503)
+        else:
+            # HTMX y POST: texto plano; recargar sola reenviaría el formulario o rompería el fragmento
             response = HttpResponse(
-                "La base de datos se está despertando. Vuelve a cargar la página en unos segundos.",
+                "La base de datos se está despertando. Vuelve a intentarlo en unos segundos.",
                 status=503,
                 content_type="text/plain; charset=utf-8",
             )
-            response["Retry-After"] = "5"
-            return response
-        return self.get_response(request)
+        response["Retry-After"] = "5"
+        return response
 
     def _connect(self):
         for delay in (*self.DELAYS, None):

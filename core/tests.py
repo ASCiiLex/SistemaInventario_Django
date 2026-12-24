@@ -37,10 +37,26 @@ class DatabaseWakeTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.sleep.call_count, 2)
 
-    def test_gives_up_with_503_instead_of_500(self):
+    def request_with_database_down(self, method="get", **headers):
         with mock.patch.object(connection, "ensure_connection", side_effect=OperationalError("down")), \
                 mock.patch.object(connection, "close"):
-            response = self.client.get(reverse("login"))
+            return getattr(self.client, method)(reverse("login"), **headers)
+
+    def test_full_page_get_gets_html_that_reloads_itself(self):
+        response = self.request_with_database_down()
 
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response["Retry-After"], "5")
+        self.assertTrue(response["Content-Type"].startswith("text/html"))
+        self.assertContains(response, '<meta http-equiv="refresh" content="5">', status_code=503)
+        self.assertContains(response, "La base de datos se está despertando", status_code=503)
+
+    def test_htmx_and_post_keep_plain_text(self):
+        for response in (
+            self.request_with_database_down(headers={"HX-Request": "true"}),
+            self.request_with_database_down(method="post"),
+        ):
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response["Retry-After"], "5")
+            self.assertTrue(response["Content-Type"].startswith("text/plain"))
+            self.assertNotContains(response, "<html", status_code=503)
