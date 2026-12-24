@@ -1,0 +1,11 @@
+# Nada de secretos ni artefactos locales en la imagen
+.env
+.env.*
+!.env.example
+.git
+venv
+__pycache__
+*.py[cod]
+staticfiles
+media
+*.log

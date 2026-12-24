@@ -6,14 +6,14 @@ ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV DJANGO_SETTINGS_MODULE=sistema_inventario.settings.prod
 
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
-
+# psycopg-binary trae libpq: no hacen falta compiladores
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-CMD ["sh", "-c", "python manage.py migrate && python manage.py collectstatic --noinput && gunicorn sistema_inventario.wsgi:application --bind 0.0.0.0:$PORT --workers 3"]
+# Estáticos en la imagen: el arranque no espera a collectstatic. La clave solo sirve para construir
+RUN SECRET_KEY=solo-para-construir python manage.py collectstatic --noinput
+
+# Mismo arranque que el Procfile; gunicorn lee gunicorn.conf.py
+CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn sistema_inventario.wsgi:application"]

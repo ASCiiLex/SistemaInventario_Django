@@ -23,7 +23,12 @@ DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("DATABASE_PUBLIC_URL")
 
 if DATABASE_URL:
     DATABASES = {
-        "default": dj_database_url.parse(DATABASE_URL, conn_max_age=600, ssl_require=True)
+        # Sin conexiones persistentes: una abierta impediría que la base de datos se duerma
+        "default": dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=0,
+            ssl_require=os.getenv("DATABASE_SSL_REQUIRE", "True").lower() == "true",
+        )
     }
 
 # ============================

@@ -31,6 +31,13 @@ class SettingsTest(SimpleTestCase):
         self.assertEqual(prod.SECURE_PROXY_SSL_HEADER, ("HTTP_X_FORWARDED_PROTO", "https"))
         self.assertIn("whitenoise", prod.STORAGES["staticfiles"]["BACKEND"])
 
+    def test_prod_database_does_not_keep_connections(self):
+        env = {"SECRET_KEY": "x" * 50, "DATABASE_URL": "postgres://u:p@db:5432/inv"}
+        with mock.patch.dict(os.environ, env):
+            prod = importlib.reload(importlib.import_module("sistema_inventario.settings.prod"))
+        self.assertEqual(prod.DATABASES["default"]["CONN_MAX_AGE"], 0)
+        self.assertEqual(prod.DATABASES["default"]["OPTIONS"]["sslmode"], "require")
+
     def test_every_static_reference_exists(self):
         # Con el manifiesto de WhiteNoise, un {% static %} roto es un 500 en producción
         pattern = re.compile(r"{%\s*static\s+['\"]([^'\"]+)['\"]")
