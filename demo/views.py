@@ -1,3 +1,5 @@
+import ipaddress
+
 from django.conf import settings
 from django.contrib.auth import login
 from django.http import Http404
@@ -13,11 +15,23 @@ demo_limiter = RateLimiter("demo", limit=5, window=3600)
 
 
 def client_ip(request):
-    # El proxy de la plataforma añade la IP real al final: las anteriores las pone el cliente
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
-    if forwarded:
-        return forwarded.split(",")[-1].strip()
-    return request.META.get("REMOTE_ADDR", "")
+    """
+    IP del visitante para los límites de la demo.
+    Railway pone la del cliente en X-Real-IP; si falta, la última de X-Forwarded-For
+    (las anteriores las puede poner el cliente) y, al final, REMOTE_ADDR. Solo vale una IP válida.
+    """
+    meta = request.META
+    candidates = (
+        meta.get("HTTP_X_REAL_IP", ""),
+        meta.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1],
+        meta.get("REMOTE_ADDR", ""),
+    )
+    for value in candidates:
+        try:
+            return str(ipaddress.ip_address(value.strip()))
+        except ValueError:
+            continue
+    return ""
 
 
 @require_POST

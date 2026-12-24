@@ -200,6 +200,20 @@ class DemoLimitsTest(DemoTestCase):
         blocked = self.client_class().post(reverse("demo_start"), HTTP_X_FORWARDED_FOR="10.9.9.9, 203.0.113.50")
         self.assertEqual(blocked.status_code, 429)
 
+    def test_real_ip_header_separates_visitors_behind_same_last_hop(self):
+        # Dos visitantes cuyo X-Forwarded-For acaba en la misma IP interna del proxy
+        def start(real_ip, first_hop):
+            return self.client_class().post(
+                reverse("demo_start"),
+                HTTP_X_REAL_IP=real_ip,
+                HTTP_X_FORWARDED_FOR=f"{first_hop}, 10.0.0.1",
+            )
+
+        for _ in range(5):
+            self.assertEqual(start("203.0.113.1", "203.0.113.1").status_code, 302)
+        self.assertEqual(start("203.0.113.1", "203.0.113.1").status_code, 429)
+        self.assertEqual(start("198.51.100.2", "198.51.100.2").status_code, 302)
+
     def test_active_cap_deletes_oldest(self):
         with mock.patch.object(services, "MAX_ACTIVE_DEMOS", 2):
             first, _ = create_demo()
@@ -285,3 +299,29 @@ class SeedCommandTest(TestCase):
         password = out.getvalue().split("contraseña: ")[1].split()[0]
         self.assertTrue(admin.check_password(password))
         self.assertGreaterEqual(len(password), 16)
+
+
+class ClientIpTest(TestCase):
+    def ip(self, **meta):
+        from django.test import RequestFactory
+
+        from demo.views import client_ip
+
+        return client_ip(RequestFactory().post("/demo/", **meta))
+
+    def test_prefers_x_real_ip(self):
+        self.assertEqual(
+            self.ip(HTTP_X_REAL_IP="203.0.113.9", HTTP_X_FORWARDED_FOR="198.51.100.1, 10.0.0.1"),
+            "203.0.113.9",
+        )
+
+    def test_falls_back_to_last_forwarded_hop_then_remote_addr(self):
+        self.assertEqual(self.ip(HTTP_X_FORWARDED_FOR="198.51.100.1, 203.0.113.5"), "203.0.113.5")
+        self.assertEqual(self.ip(REMOTE_ADDR="192.0.2.4"), "192.0.2.4")
+
+    def test_ignores_values_that_are_not_ips(self):
+        self.assertEqual(
+            self.ip(HTTP_X_REAL_IP="nope", HTTP_X_FORWARDED_FOR="1.1.1.1, <script>", REMOTE_ADDR="192.0.2.4"),
+            "192.0.2.4",
+        )
+        self.assertEqual(self.ip(HTTP_X_REAL_IP=" 2001:db8::1 "), "2001:db8::1")
