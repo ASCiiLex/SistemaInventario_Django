@@ -105,13 +105,14 @@ class StockMovement(models.Model):
         return f"{self.get_movement_type_display()} - {self.product.name} ({self.quantity})"
 
     def clean(self):
-        if not self.organization and self.product:
+        # Sin producto o sin cantidad el formulario ya marca el campo: aquí no se puede acceder a ellos
+        if not self.organization_id and self.product_id:
             self.organization = self.product.organization
 
-        if self.quantity <= 0:
+        if self.quantity is not None and self.quantity <= 0:
             raise ValidationError({"quantity": "La cantidad debe ser mayor que cero."})
 
-        if self.product and self.product.organization_id != self.organization_id:
+        if self.product_id and self.product.organization_id != self.organization_id:
             raise ValidationError("El producto no pertenece a la organización.")
 
         if self.origin and self.origin.organization_id != self.organization_id:

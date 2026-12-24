@@ -346,3 +346,36 @@ class ReceiveOrderWithDeletedProductTest(OrgTestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, "cancelled")
 
+
+class StockAdjustmentFormErrorsTest(OrgTestCase):
+    """Un ajuste incompleto o con datos de otra organización muestra el error del campo, no un 500."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.location = Location.objects.create(organization=cls.org, name="Central")
+        cls.product = Product.objects.create(organization=cls.org, name="P", sku="P-1")
+        cls.foreign = Product.objects.create(organization=cls.other_org, name="Ajeno", sku="X-1")
+
+    def post(self, **overrides):
+        self.login(self.staff)
+        data = {"product": self.product.pk, "movement_type": "IN", "quantity": 1, "location": self.location.pk}
+        data.update(overrides)
+        return self.client.post(reverse("stockmovement_create"), {k: v for k, v in data.items() if v is not None})
+
+    def assertFieldError(self, response, field):
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(field, response.context["form"].errors)
+        self.assertFalse(StockMovement.objects.exists())
+
+    def test_without_product(self):
+        self.assertFieldError(self.post(product=None), "product")
+
+    def test_with_product_of_other_organization(self):
+        self.assertFieldError(self.post(product=self.foreign.pk), "product")
+
+    def test_without_quantity(self):
+        self.assertFieldError(self.post(quantity=None), "quantity")
+
+    def test_with_empty_quantity(self):
+        self.assertFieldError(self.post(quantity=""), "quantity")
