@@ -225,7 +225,8 @@ def order_receive(request, pk):
     if request.method == "POST":
         items_data = []
 
-        for item in order.items.all():
+        # Las líneas cuyo producto se borró no admiten recepción
+        for item in order.items.filter(product__isnull=False):
             raw_value = request.POST.get(f"qty_{item.id}", "0")
 
             try:

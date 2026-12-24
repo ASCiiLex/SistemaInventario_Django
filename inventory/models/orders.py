@@ -189,7 +189,8 @@ class Order(models.Model):
                     "qty": qty,
                 })
 
-            total_expected = sum(i.quantity for i in self.items.all())
+            # Las líneas cuyo producto se borró ya no se pueden recibir: no cuentan para completar
+            total_expected = sum(i.quantity for i in self.items.filter(product__isnull=False))
             total_received = self.total_received
 
             if total_received == 0:

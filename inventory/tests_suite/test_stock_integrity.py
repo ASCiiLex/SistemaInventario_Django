@@ -293,3 +293,56 @@ class OrganizationDeletionTest(OrgTestCase):
         product = Product.objects.create(organization=self.org, name="P", sku="P-1")
         product.delete()
         self.assertTrue(AuditLog.objects.filter(model_name="Product", action="DELETE").exists())
+
+
+class ReceiveOrderWithDeletedProductTest(OrgTestCase):
+    """Un pedido con una línea cuyo producto se ha borrado (product queda a None)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.location = Location.objects.create(organization=cls.org, name="Central")
+
+    def setUp(self):
+        self.login(self.staff)
+        self.kept = Product.objects.create(organization=self.org, name="Queda", sku="Q-1")
+        gone = Product.objects.create(organization=self.org, name="Borrado", sku="B-1")
+        self.order = Order.objects.create(organization=self.org, location=self.location, status="sent")
+        self.kept_line = OrderItem.objects.create(order=self.order, product=self.kept, quantity=5, cost_price=1)
+        self.gone_line = OrderItem.objects.create(order=self.order, product=gone, quantity=3, cost_price=1)
+        gone.delete()
+        self.url = reverse("order_receive", args=[self.order.pk])
+
+    def test_page_shows_deleted_line_without_input(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Producto eliminado")
+        self.assertContains(response, f'name="qty_{self.kept_line.pk}"')
+        self.assertNotContains(response, f'name="qty_{self.gone_line.pk}"')
+
+    def test_post_ignores_deleted_line_and_completes_order(self):
+        response = self.client.post(self.url, {
+            f"qty_{self.kept_line.pk}": 5, f"qty_{self.gone_line.pk}": 3,
+        })
+        self.assertRedirects(
+            response, reverse("order_detail", args=[self.order.pk]), fetch_redirect_response=False
+        )
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "received")
+        self.assertEqual(StockItem.objects.get(product=self.kept, location=self.location).quantity, 5)
+
+    def test_post_with_only_deleted_line_is_rejected(self):
+        response = self.client.post(self.url, {f"qty_{self.gone_line.pk}": 3})
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "sent")
+        self.assertFalse(StockMovement.objects.filter(order=self.order).exists())
+
+    def test_order_with_deleted_line_can_be_cancelled(self):
+        self.login(self.manager)
+        detail = reverse("order_detail", args=[self.order.pk])
+        self.assertEqual(self.client.get(detail).status_code, 200)
+        self.client.post(reverse("order_cancel", args=[self.order.pk]))
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "cancelled")
+

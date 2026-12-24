@@ -32,6 +32,11 @@
             <tbody>
                 {% for item in order.items.all %}
                 <tr>
+                    {% if not item.product %}
+                    <td class="text-muted">Producto eliminado</td>
+                    <td>{{ item.quantity }}</td>
+                    <td colspan="3" class="text-muted">No se puede recibir: el producto ya no existe.</td>
+                    {% else %}
                     <td>{{ item.product }}</td>
                     <td>{{ item.quantity }}</td>
                     <td>{{ item.received_quantity }}</td>
@@ -49,6 +54,7 @@
                                x-model.number="inputs[{{ item.id }}]"
                                @input="updateProgress()">
                     </td>
+                    {% endif %}
                 </tr>
                 {% endfor %}
             </tbody>
