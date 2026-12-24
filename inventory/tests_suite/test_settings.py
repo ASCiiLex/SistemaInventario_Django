@@ -1,8 +1,12 @@
 import importlib
 import logging.config
 import os
+import re
+from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
+from django.contrib.staticfiles import finders
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 
@@ -26,3 +30,15 @@ class SettingsTest(SimpleTestCase):
         self.assertTrue(prod.CSRF_COOKIE_SECURE)
         self.assertEqual(prod.SECURE_PROXY_SSL_HEADER, ("HTTP_X_FORWARDED_PROTO", "https"))
         self.assertIn("whitenoise", prod.STORAGES["staticfiles"]["BACKEND"])
+
+    def test_every_static_reference_exists(self):
+        # Con el manifiesto de WhiteNoise, un {% static %} roto es un 500 en producción
+        pattern = re.compile(r"{%\s*static\s+['\"]([^'\"]+)['\"]")
+        missing = []
+        for template in Path(settings.BASE_DIR).glob("**/templates/**/*.html"):
+            if "venv" in template.parts:
+                continue
+            for path in pattern.findall(template.read_text(encoding="utf-8")):
+                if not finders.find(path):
+                    missing.append(f"{template.relative_to(settings.BASE_DIR)}: {path}")
+        self.assertEqual(missing, [])
