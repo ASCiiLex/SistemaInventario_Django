@@ -31,6 +31,20 @@ class SettingsTest(SimpleTestCase):
         self.assertEqual(prod.SECURE_PROXY_SSL_HEADER, ("HTTP_X_FORWARDED_PROTO", "https"))
         self.assertIn("whitenoise", prod.STORAGES["staticfiles"]["BACKEND"])
 
+    def test_es_modules_are_loaded_as_modules(self):
+        # Un archivo con import/export cargado como script clásico da un error de consola en cada página
+        tag = re.compile(r"<script(?P<attrs>[^>]*)src=\"{%\s*static\s+'(?P<path>[^']+\.js)'\s*%}\"(?P<rest>[^>]*)>")
+        module_syntax = re.compile(r"^\s*(import|export)\s", re.M)
+        wrong = []
+        for template in Path(settings.BASE_DIR).glob("**/templates/**/*.html"):
+            if "venv" in template.parts:
+                continue
+            for m in tag.finditer(template.read_text(encoding="utf-8")):
+                source = Path(finders.find(m["path"])).read_text(encoding="utf-8")
+                if module_syntax.search(source) and 'type="module"' not in m["attrs"] + m["rest"]:
+                    wrong.append(f"{template.relative_to(settings.BASE_DIR)}: {m['path']}")
+        self.assertEqual(wrong, [])
+
     def test_prod_database_does_not_keep_connections(self):
         env = {"SECRET_KEY": "x" * 50, "DATABASE_URL": "postgres://u:p@db:5432/inv"}
         with mock.patch.dict(os.environ, env):
