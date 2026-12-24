@@ -29,16 +29,14 @@
                 {{ form.estimated_arrival }}
                 {{ form.estimated_arrival.errors }}
             </div>
-            <div class="col-md-4">
-                {{ form.status.label_tag }}
-                {{ form.status }}
-                {{ form.status.errors }}
-            </div>
         </div>
 
         <h5 class="mt-3">Líneas del pedido</h5>
 
         {{ formset.management_form }}
+        {% if formset.non_form_errors %}
+            <div class="alert alert-danger">{{ formset.non_form_errors }}</div>
+        {% endif %}
         <table class="table table-sm align-middle">
             <thead>
                 <tr>

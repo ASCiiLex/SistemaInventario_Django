@@ -53,12 +53,15 @@
             </td>
 
             <td class="text-end">
-                {% if perm.edit_inventory %}
+                {% if perm.manage_locations %}
                     <div class="actions-group">
                         <a href="{% url 'location_edit' location.id %}" class="btn btn-sm btn-primary">Editar</a>
-                        <a href="{% url 'location_toggle_active' location.id %}" class="btn btn-sm btn-warning">
-                            {% if location.is_active %}Desactivar{% else %}Activar{% endif %}
-                        </a>
+                        <form method="post" action="{% url 'location_toggle_active' location.id %}" class="d-inline">
+                            {% csrf_token %}
+                            <button class="btn btn-sm btn-warning">
+                                {% if location.is_active %}Desactivar{% else %}Activar{% endif %}
+                            </button>
+                        </form>
                         <a href="{% url 'location_delete' location.id %}" class="btn btn-sm btn-danger">Eliminar</a>
                     </div>
                 {% endif %}

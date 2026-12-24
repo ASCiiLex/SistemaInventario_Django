@@ -3,9 +3,13 @@ from django.contrib.auth.models import User
 from .models import Membership
 
 
+# El rol owner solo lo tiene quien creó la organización: no se asigna desde la app
+ASSIGNABLE_ROLES = [c for c in Membership.Roles.choices if c[0] != Membership.Roles.OWNER]
+
+
 class InviteUserForm(forms.Form):
     email = forms.EmailField(label="Email")
-    role = forms.ChoiceField(choices=Membership.Roles.choices)
+    role = forms.ChoiceField(choices=ASSIGNABLE_ROLES)
 
     def __init__(self, *args, organization=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -31,6 +35,8 @@ class InviteUserForm(forms.Form):
 
 
 class UpdateRoleForm(forms.ModelForm):
+    role = forms.ChoiceField(choices=ASSIGNABLE_ROLES)
+
     class Meta:
         model = Membership
         fields = ["role"]

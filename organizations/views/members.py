@@ -1,21 +1,15 @@
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 
+from accounts.decorators import permission_required_custom
+from accounts.permissions import can_manage_members
 from organizations.models import Membership
 from organizations.forms import InviteUserForm, UpdateRoleForm
 from inventory.utils.listing import ListViewMixin
 
 
-def _can_manage(request):
-    membership = getattr(request, "membership", None)
-    return membership and membership.role in ["owner", "admin"]
-
-
-@login_required
+@permission_required_custom(can_manage_members)
 def members_list(request):
-    if not _can_manage(request):
-        return render(request, "403.html", status=403)
-
     view = ListViewMixin()
     view.allowed_sort_fields = [
         "user__username",
@@ -49,33 +43,28 @@ def members_list(request):
     return render(request, "organizations/members/list.html", context)
 
 
-@login_required
+@require_POST
+@permission_required_custom(can_manage_members)
 def invite_member(request):
-    if not _can_manage(request):
-        return render(request, "403.html", status=403)
+    form = InviteUserForm(request.POST, organization=request.organization)
 
-    if request.method == "POST":
-        form = InviteUserForm(request.POST, organization=request.organization)
+    if form.is_valid():
+        user = form.cleaned_data["user_instance"]
 
-        if form.is_valid():
-            user = form.cleaned_data["user_instance"]
-
-            Membership.objects.get_or_create(
-                user=user,
-                organization=request.organization,
-                defaults={
-                    "role": form.cleaned_data["role"],
-                },
-            )
+        Membership.objects.get_or_create(
+            user=user,
+            organization=request.organization,
+            defaults={
+                "role": form.cleaned_data["role"],
+            },
+        )
 
     return redirect("members_list")
 
 
-@login_required
+@require_POST
+@permission_required_custom(can_manage_members)
 def update_role(request, pk):
-    if not _can_manage(request):
-        return render(request, "403.html", status=403)
-
     membership = get_object_or_404(
         Membership,
         pk=pk,
@@ -85,19 +74,16 @@ def update_role(request, pk):
     if membership.role == Membership.Roles.OWNER:
         return redirect("members_list")
 
-    if request.method == "POST":
-        form = UpdateRoleForm(request.POST, instance=membership)
-        if form.is_valid():
-            form.save()
+    form = UpdateRoleForm(request.POST, instance=membership)
+    if form.is_valid():
+        form.save()
 
     return redirect("members_list")
 
 
-@login_required
+@require_POST
+@permission_required_custom(can_manage_members)
 def toggle_member(request, pk):
-    if not _can_manage(request):
-        return render(request, "403.html", status=403)
-
     membership = get_object_or_404(
         Membership,
         pk=pk,

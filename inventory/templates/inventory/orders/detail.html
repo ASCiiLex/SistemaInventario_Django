@@ -63,16 +63,23 @@
             <a href="{% url 'order_edit' order.id %}" class="btn btn-primary">Editar</a>
         {% endif %}
 
-        {% if can_confirm and order.status == "pending" %}
-            <a href="{% url 'order_send' order.id %}" class="btn btn-info">Marcar como enviado</a>
+        {% if can_send %}
+            <form method="post" action="{% url 'order_send' order.id %}">
+                {% csrf_token %}
+                <button class="btn btn-info">Marcar como enviado</button>
+            </form>
         {% endif %}
 
-        {% if can_confirm and can_receive %}
-            <a href="{% url 'order_receive' order.id %}" class="btn btn-success">Marcar como recibido</a>
+        {% if can_receive %}
+            <a href="{% url 'order_receive' order.id %}" class="btn btn-success">Recibir mercancía</a>
         {% endif %}
 
-        {% if can_confirm and can_cancel %}
-            <a href="{% url 'order_cancel' order.id %}" class="btn btn-danger">Cancelar</a>
+        {% if can_cancel %}
+            <form method="post" action="{% url 'order_cancel' order.id %}"
+                  onsubmit="return confirm('¿Cancelar el pedido #{{ order.id }}?');">
+                {% csrf_token %}
+                <button class="btn btn-danger">Cancelar</button>
+            </form>
         {% endif %}
 
         <a href="{% url 'order_list' %}" class="btn btn-secondary">Volver</a>

@@ -35,7 +35,11 @@
         <td class="text-end">
             {% if perm.manage_suppliers %}
                 <a href="{% url 'supplier_edit' s.id %}" class="btn btn-sm btn-primary">Editar</a>
-                <a href="{% url 'supplier_delete' s.id %}" class="btn btn-sm btn-danger">Eliminar</a>
+                <form method="post" action="{% url 'supplier_delete' s.id %}" class="d-inline"
+                      onsubmit="return confirm('¿Eliminar el proveedor «{{ s.name|escapejs }}»?');">
+                    {% csrf_token %}
+                    <button class="btn btn-sm btn-danger">Eliminar</button>
+                </form>
             {% endif %}
         </td>
     </tr>

@@ -1,5 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.views.decorators.http import require_POST
 
 from ..models import StockTransfer
 from ..forms import (
@@ -10,12 +12,14 @@ from ..forms import (
 from ..utils.listing import ListViewMixin
 
 from accounts.permissions import (
-    can_create_inventory,
-    can_confirm_inventory,
+    can_view_transfers,
+    can_create_transfer,
+    can_confirm_transfer,
 )
 from accounts.decorators import permission_required_custom
 
 
+@permission_required_custom(can_view_transfers)
 def transfer_list(request):
     view = ListViewMixin()
     view.allowed_sort_fields = [
@@ -69,7 +73,7 @@ def transfer_list(request):
     return render(request, "inventory/transfers/list.html", context)
 
 
-@permission_required_custom(can_create_inventory)
+@permission_required_custom(can_create_transfer)
 def transfer_create(request):
     if request.method == "POST":
         form = StockTransferCreateForm(
@@ -94,6 +98,7 @@ def transfer_create(request):
     )
 
 
+@permission_required_custom(can_view_transfers)
 def transfer_detail(request, pk):
     transfer = get_object_or_404(
         StockTransfer,
@@ -103,7 +108,7 @@ def transfer_detail(request, pk):
     return render(request, "inventory/transfers/detail.html", {"transfer": transfer})
 
 
-@permission_required_custom(can_confirm_inventory)
+@permission_required_custom(can_confirm_transfer)
 def transfer_confirm(request, pk):
     transfer = get_object_or_404(
         StockTransfer,
@@ -114,9 +119,12 @@ def transfer_confirm(request, pk):
     if request.method == "POST":
         form = StockTransferConfirmForm(request.POST)
         if form.is_valid():
-            transfer.confirm(request.user)
-
-            messages.success(request, "Transferencia confirmada correctamente.")
+            try:
+                transfer.confirm(request.user)
+            except ValidationError as e:
+                messages.error(request, " ".join(e.messages))
+            else:
+                messages.success(request, "Transferencia confirmada correctamente.")
             return redirect("transfer_detail", pk=pk)
     else:
         form = StockTransferConfirmForm()
@@ -128,7 +136,8 @@ def transfer_confirm(request, pk):
     )
 
 
-@permission_required_custom(can_confirm_inventory)
+@require_POST
+@permission_required_custom(can_confirm_transfer)
 def transfer_cancel(request, pk):
     transfer = get_object_or_404(
         StockTransfer,
@@ -136,13 +145,18 @@ def transfer_cancel(request, pk):
         organization=request.organization
     )
 
-    transfer.cancel(request.user)
+    try:
+        transfer.cancel(request.user)
+    except ValidationError as e:
+        messages.error(request, " ".join(e.messages))
+    else:
+        messages.success(request, "Transferencia cancelada correctamente.")
 
-    messages.success(request, "Transferencia cancelada correctamente.")
     return redirect("transfer_detail", pk=pk)
 
 
-@permission_required_custom(can_confirm_inventory)
+@require_POST
+@permission_required_custom(can_confirm_transfer)
 def transfer_receive(request, pk):
     transfer = get_object_or_404(
         StockTransfer,
@@ -150,14 +164,16 @@ def transfer_receive(request, pk):
         organization=request.organization
     )
 
-    if request.method == "POST":
-        try:
-            qty = int(request.POST.get("quantity", 0))
+    try:
+        qty = int(request.POST.get("quantity", 0))
+    except (TypeError, ValueError):
+        qty = 0
 
-            transfer.receive_partial(request.user, qty)
-
-            messages.success(request, "Recepción procesada correctamente.")
-        except Exception as e:
-            messages.error(request, str(e))
+    try:
+        transfer.receive_partial(request.user, qty)
+    except ValidationError as e:
+        messages.error(request, " ".join(e.messages))
+    else:
+        messages.success(request, "Recepción procesada correctamente.")
 
     return redirect("transfer_detail", pk=pk)

@@ -33,7 +33,11 @@
             <td class="text-end">
                 {% if perm.manage_categories %}
                     <a href="{% url 'category_edit' c.id %}" class="btn btn-sm btn-primary">Editar</a>
-                    <a href="{% url 'category_delete' c.id %}" class="btn btn-sm btn-danger">Eliminar</a>
+                    <form method="post" action="{% url 'category_delete' c.id %}" class="d-inline"
+                          onsubmit="return confirm('¿Eliminar la categoría «{{ c.name|escapejs }}»?');">
+                        {% csrf_token %}
+                        <button class="btn btn-sm btn-danger">Eliminar</button>
+                    </form>
                 {% endif %}
             </td>
         </tr>

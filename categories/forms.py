@@ -7,8 +7,10 @@ class CategoryForm(forms.ModelForm):
         self.organization = kwargs.pop("organization", None)
         super().__init__(*args, **kwargs)
 
-        if self.organization:
-            self.fields["parent"].queryset = Category.objects.filter(organization=self.organization)
+        parents = Category.objects.filter(organization=self.organization)
+        if self.instance.pk:
+            parents = parents.exclude(pk=self.instance.pk)
+        self.fields["parent"].queryset = parents
 
     class Meta:
         model = Category

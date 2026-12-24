@@ -15,7 +15,6 @@ class LoginRequiredMiddleware:
     EXEMPT_PREFIXES = (
         "/static/",
         "/media/",
-        "/metrics/",
     )
 
     def __init__(self, get_response):

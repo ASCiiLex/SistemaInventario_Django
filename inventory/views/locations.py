@@ -1,6 +1,10 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.db.models import Count, Q, F, OuterRef, Subquery
+from django.views.decorators.http import require_POST
+
+from accounts.decorators import permission_required_custom
+from accounts.permissions import can_manage_locations, can_view_locations
 
 from ..models import Location, StockItem
 from ..forms import LocationForm
@@ -16,6 +20,7 @@ import re
 # LIST
 # ==========================================
 
+@permission_required_custom(can_view_locations)
 def location_list(request):
     view = ListViewMixin()
     view.allowed_sort_fields = ["name", "address", "is_active"]
@@ -58,6 +63,7 @@ def location_list(request):
 # INCIDENTS
 # ==========================================
 
+@permission_required_custom(can_view_locations)
 def location_incidents(request, pk):
     location = get_object_or_404(
         Location,
@@ -123,18 +129,17 @@ def location_incidents(request, pk):
 # CREATE
 # ==========================================
 
+@permission_required_custom(can_manage_locations)
 def location_create(request):
     if request.method == "POST":
-        form = LocationForm(request.POST)
+        form = LocationForm(request.POST, organization=request.organization)
         if form.is_valid():
-            location = form.save(commit=False)
-            location.organization = request.organization
-            location.save()
+            form.save()
 
             messages.success(request, "Almacén creado correctamente.")
             return redirect("location_list")
     else:
-        form = LocationForm()
+        form = LocationForm(organization=request.organization)
 
     return render(
         request,
@@ -147,6 +152,7 @@ def location_create(request):
 # EDIT
 # ==========================================
 
+@permission_required_custom(can_manage_locations)
 def location_edit(request, pk):
     location = get_object_or_404(
         Location,
@@ -155,13 +161,13 @@ def location_edit(request, pk):
     )
 
     if request.method == "POST":
-        form = LocationForm(request.POST, instance=location)
+        form = LocationForm(request.POST, instance=location, organization=request.organization)
         if form.is_valid():
             form.save()
             messages.success(request, "Almacén actualizado correctamente.")
             return redirect("location_list")
     else:
-        form = LocationForm(instance=location)
+        form = LocationForm(instance=location, organization=request.organization)
 
     return render(
         request,
@@ -174,6 +180,7 @@ def location_edit(request, pk):
 # DELETE
 # ==========================================
 
+@permission_required_custom(can_manage_locations)
 def location_delete(request, pk):
     location = get_object_or_404(
         Location,
@@ -197,6 +204,8 @@ def location_delete(request, pk):
 # TOGGLE
 # ==========================================
 
+@require_POST
+@permission_required_custom(can_manage_locations)
 def location_toggle_active(request, pk):
     location = get_object_or_404(
         Location,
@@ -205,7 +214,7 @@ def location_toggle_active(request, pk):
     )
 
     location.is_active = not location.is_active
-    location.save()
+    location.save(update_fields=["is_active"])
 
     messages.success(request, "Estado de almacén actualizado.")
     return redirect("location_list")
@@ -215,6 +224,7 @@ def location_toggle_active(request, pk):
 # FULL STOCK (FIX CLAVE)
 # ==========================================
 
+@permission_required_custom(can_view_locations)
 def location_full_stock(request, pk):
     location = get_object_or_404(
         Location,

@@ -1,7 +1,10 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import HttpResponse
 from django.template.loader import render_to_string
+from django.views.decorators.http import require_POST
 
 from ..models import Order
 from ..forms import (
@@ -12,9 +15,12 @@ from ..forms import (
 from ..utils.listing import ListViewMixin
 
 from accounts.permissions import (
-    can_create_inventory,
-    can_edit_inventory,
-    can_confirm_inventory,
+    can_view_orders,
+    can_create_order,
+    can_edit_order,
+    can_send_order,
+    can_cancel_order,
+    can_receive_order,
 )
 from accounts.decorators import permission_required_custom
 
@@ -23,6 +29,7 @@ from accounts.decorators import permission_required_custom
 # LIST
 # ==========================================
 
+@permission_required_custom(can_view_orders)
 def order_list(request):
     view = ListViewMixin()
     view.allowed_sort_fields = [
@@ -73,7 +80,7 @@ def order_list(request):
 # CREATE
 # ==========================================
 
-@permission_required_custom(can_create_inventory)
+@permission_required_custom(can_create_order)
 def order_create(request):
     if request.method == "POST":
         form = OrderForm(request.POST, organization=request.organization)
@@ -83,10 +90,10 @@ def order_create(request):
         )
 
         if form.is_valid() and formset.is_valid():
-            order = form.save()
-
-            formset.instance = order
-            formset.save()
+            with transaction.atomic():
+                order = form.save()
+                formset.instance = order
+                formset.save()
 
             messages.success(request, "Pedido creado correctamente.")
             return redirect("order_detail", pk=order.pk)
@@ -111,6 +118,7 @@ def order_create(request):
 # DETAIL
 # ==========================================
 
+@permission_required_custom(can_view_orders)
 def order_detail(request, pk):
     order = get_object_or_404(
         Order.objects.select_related("supplier", "location")
@@ -124,10 +132,10 @@ def order_detail(request, pk):
         "inventory/orders/detail.html",
         {
             "order": order,
-            "can_edit": can_edit_inventory(request.user) and order.can_edit(),
-            "can_confirm": can_confirm_inventory(request.user),
-            "can_receive": can_confirm_inventory(request.user) and order.can_receive(),
-            "can_cancel": can_confirm_inventory(request.user) and order.can_cancel(),
+            "can_edit": can_edit_order(request.user, request.organization) and order.can_edit(),
+            "can_send": can_send_order(request.user, request.organization) and order.status == "pending",
+            "can_receive": can_receive_order(request.user, request.organization) and order.can_receive(),
+            "can_cancel": can_cancel_order(request.user, request.organization) and order.can_cancel(),
         },
     )
 
@@ -136,7 +144,7 @@ def order_detail(request, pk):
 # EDIT
 # ==========================================
 
-@permission_required_custom(can_edit_inventory)
+@permission_required_custom(can_edit_order)
 def order_edit(request, pk):
     order = get_object_or_404(Order, pk=pk, organization=request.organization)
 
@@ -157,8 +165,9 @@ def order_edit(request, pk):
         )
 
         if form.is_valid() and formset.is_valid():
-            form.save()
-            formset.save()
+            with transaction.atomic():
+                form.save()
+                formset.save()
 
             messages.success(request, "Pedido actualizado correctamente.")
             return redirect("order_detail", pk=order.pk)
@@ -187,15 +196,16 @@ def order_edit(request, pk):
 # SEND
 # ==========================================
 
-@permission_required_custom(can_confirm_inventory)
+@require_POST
+@permission_required_custom(can_send_order)
 def order_send(request, pk):
     order = get_object_or_404(Order, pk=pk, organization=request.organization)
 
     try:
         order.mark_as_sent(request.user)
         messages.success(request, "Pedido marcado como enviado.")
-    except Exception as e:
-        messages.error(request, str(e))
+    except ValidationError as e:
+        messages.error(request, " ".join(e.messages))
 
     return redirect("order_detail", pk=pk)
 
@@ -204,7 +214,7 @@ def order_send(request, pk):
 # RECEIVE
 # ==========================================
 
-@permission_required_custom(can_confirm_inventory)
+@permission_required_custom(can_receive_order)
 def order_receive(request, pk):
     order = get_object_or_404(Order, pk=pk, organization=request.organization)
 
@@ -239,8 +249,8 @@ def order_receive(request, pk):
             messages.success(request, "Recepción procesada correctamente.")
             return redirect("order_detail", pk=pk)
 
-        except Exception as e:
-            messages.error(request, str(e))
+        except ValidationError as e:
+            messages.error(request, " ".join(e.messages))
 
     return render(
         request,
@@ -253,15 +263,16 @@ def order_receive(request, pk):
 # CANCEL
 # ==========================================
 
-@permission_required_custom(can_confirm_inventory)
+@require_POST
+@permission_required_custom(can_cancel_order)
 def order_cancel(request, pk):
     order = get_object_or_404(Order, pk=pk, organization=request.organization)
 
     try:
         order.mark_as_cancelled(request.user)
         messages.success(request, "Pedido cancelado correctamente.")
-    except Exception as e:
-        messages.error(request, str(e))
+    except ValidationError as e:
+        messages.error(request, " ".join(e.messages))
 
     return redirect("order_detail", pk=pk)
 
@@ -270,6 +281,7 @@ def order_cancel(request, pk):
 # COUNTER
 # ==========================================
 
+@permission_required_custom(can_view_orders)
 def orders_counter(request):
     pending = Order.objects.filter(
         organization=request.organization,

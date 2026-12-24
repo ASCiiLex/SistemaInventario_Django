@@ -45,7 +45,11 @@
                     <a href="{% url 'product_edit' p.id %}" class="btn btn-sm btn-primary">Editar</a>
                 {% endif %}
                 {% if perm.delete_products %}
-                    <a href="{% url 'product_delete' p.id %}" class="btn btn-sm btn-danger">Eliminar</a>
+                    <form method="post" action="{% url 'product_delete' p.id %}" class="d-inline"
+                          onsubmit="return confirm('¿Eliminar el producto «{{ p.name|escapejs }}»?');">
+                        {% csrf_token %}
+                        <button class="btn btn-sm btn-danger">Eliminar</button>
+                    </form>
                 {% endif %}
             </td>
         </tr>

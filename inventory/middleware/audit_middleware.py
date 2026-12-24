@@ -7,4 +7,8 @@ class AuditUserMiddleware:
 
     def __call__(self, request):
         set_current_user(getattr(request, "user", None))
-        return self.get_response(request)
+        try:
+            return self.get_response(request)
+        finally:
+            # El hilo se reutiliza: sin limpiar, el siguiente trabajo heredaría este usuario
+            set_current_user(None)

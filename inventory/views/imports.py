@@ -5,6 +5,9 @@ from django.http import HttpResponse
 
 import csv
 
+from accounts.decorators import permission_required_custom
+from accounts.permissions import can_edit_inventory
+
 from ..forms.imports import StockImportForm
 from ..utils.csv_importer import read_csv
 from ..services.csv_import import (
@@ -18,6 +21,7 @@ from inventory.models.imports import ImportJob
 from inventory.models import Location
 
 
+@permission_required_custom(can_edit_inventory)
 def download_template_view(request):
     response = HttpResponse(content_type="text/csv")
     response["Content-Disposition"] = 'attachment; filename="stock_import_template.csv"'
@@ -28,6 +32,7 @@ def download_template_view(request):
     return response
 
 
+@permission_required_custom(can_edit_inventory)
 def import_stock_view(request):
     if request.method == "POST":
         form = StockImportForm(request.POST, request.FILES)
@@ -83,6 +88,7 @@ def import_stock_view(request):
     return render(request, "inventory/imports/import.html", {"form": form})
 
 
+@permission_required_custom(can_edit_inventory)
 def import_stock_confirm_view(request):
     validated_rows = request.session.get("import_validated")
     errors = request.session.get("import_errors", [])
@@ -188,6 +194,7 @@ def import_stock_confirm_view(request):
     )
 
 
+@permission_required_custom(can_edit_inventory)
 def import_jobs_list_view(request):
     jobs = ImportJob.objects.filter(
         organization=request.organization

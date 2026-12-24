@@ -6,12 +6,15 @@ from django.shortcuts import redirect
 
 from django.contrib.auth.views import LoginView, LogoutView
 
-# 🔥 PROMETHEUS
+from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
 
 
 def metrics_view(request):
+    # Métricas internas de Prometheus: solo para superusuarios
+    if not request.user.is_superuser:
+        raise PermissionDenied
     return HttpResponse(generate_latest(), content_type=CONTENT_TYPE_LATEST)
 
 
@@ -41,7 +44,6 @@ urlpatterns = [
 
     path('notificaciones/', include(('notifications.urls', 'notifications'), namespace='notifications')),
 
-    # 🔥 METRICS ENDPOINT
     path('metrics/', metrics_view, name='metrics'),
     path("observability/", include("observability.urls")),
 ]

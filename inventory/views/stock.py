@@ -5,6 +5,9 @@ from django.urls import reverse
 from django.http import HttpResponse
 from django.db.models import Q
 
+from accounts.decorators import permission_required_custom
+from accounts.permissions import can_create_inventory, can_view_inventory
+
 from ..models import StockMovement
 from ..forms import StockMovementForm, StockMovementFilterForm
 from ..utils.listing import ListViewMixin
@@ -65,6 +68,7 @@ class StockMovementListView(ListViewMixin):
         return qs, filter_form
 
 
+@permission_required_custom(can_view_inventory)
 def stockmovement_list(request):
     view = StockMovementListView()
 
@@ -85,6 +89,7 @@ def stockmovement_list(request):
     return render(request, "inventory/stock/list.html", context)
 
 
+@permission_required_custom(can_create_inventory)
 def stockmovement_create(request):
     if request.method == "POST":
         form = StockMovementForm(
@@ -110,6 +115,7 @@ def stockmovement_create(request):
     )
 
 
+@permission_required_custom(can_view_inventory)
 def export_stockmovements_csv(request):
     response = HttpResponse(content_type="text/csv")
     response["Content-Disposition"] = "attachment; filename=ajustes_stock.csv"

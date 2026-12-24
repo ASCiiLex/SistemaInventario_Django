@@ -6,7 +6,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1 class="mb-0">Almacenes</h1>
 
-        {% if perm.create_inventory %}
+        {% if perm.manage_locations %}
             <a href="{% url 'location_create' %}" class="btn btn-success">
                 Nuevo almacén
             </a>

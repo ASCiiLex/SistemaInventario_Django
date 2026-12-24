@@ -17,12 +17,12 @@ class OrderForm(forms.ModelForm):
 
     class Meta:
         model = Order
-        fields = ["supplier", "location", "estimated_arrival", "status"]
+        # El estado lo cambian solo las acciones del dominio (enviar, recibir, cancelar)
+        fields = ["supplier", "location", "estimated_arrival"]
         widgets = {
             "supplier": forms.Select(attrs={"class": "form-select select2"}),
             "location": forms.Select(attrs={"class": "form-select select2"}),
             "estimated_arrival": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
-            "status": forms.Select(attrs={"class": "form-select"}),
         }
 
     def save(self, commit=True):

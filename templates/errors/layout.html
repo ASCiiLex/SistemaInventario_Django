@@ -1,0 +1,21 @@
+{# Página de error independiente: no depende del menú ni de la organización activa #}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Error{% endblock %} · Sistema de Inventario</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+</head>
+<body class="bg-light">
+    <main class="container py-5" style="max-width: 640px;">
+        <h1 class="display-6">{% block heading %}{% endblock %}</h1>
+        <p class="lead mt-3">{% block message %}{% endblock %}</p>
+
+        <div class="d-flex gap-2 mt-4">
+            <a href="/" class="btn btn-primary">Volver al inicio</a>
+            {% block actions %}{% endblock %}
+        </div>
+    </main>
+</body>
+</html>

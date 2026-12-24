@@ -23,9 +23,11 @@
                             class="form-select form-select-sm"
                             onchange="this.form.submit()">
                         {% for key, label in m.Roles.choices %}
+                            {% if key != "owner" %}
                             <option value="{{ key }}" {% if m.role == key %}selected{% endif %}>
                                 {{ label }}
                             </option>
+                            {% endif %}
                         {% endfor %}
                     </select>
                 </form>

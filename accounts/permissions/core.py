@@ -1,27 +1,16 @@
 from organizations.models import Membership
 
 
-def get_membership(user, organization=None):
-    if not user or not user.is_authenticated:
+def get_membership(user, organization):
+    """Membresía activa del usuario en esa organización (sin organización, ninguna)."""
+    if not user or not user.is_authenticated or not organization:
         return None
 
-    if organization:
-        return (
-            user.memberships
-            .filter(organization=organization, is_active=True)
-            .first()
-        )
-
-    request = getattr(user, "_request", None)
-
-    if request and hasattr(request, "organization"):
-        return (
-            user.memberships
-            .filter(organization=request.organization, is_active=True)
-            .first()
-        )
-
-    return user.memberships.filter(is_active=True).first()
+    return (
+        user.memberships
+        .filter(organization=organization, is_active=True)
+        .first()
+    )
 
 
 def has_role(user, roles, organization=None):

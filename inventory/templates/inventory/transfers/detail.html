@@ -45,7 +45,7 @@
 
     <div class="d-flex gap-2 mb-3">
 
-        {% if transfer.status == "pending" %}
+        {% if perm.confirm_transfer and transfer.status == "pending" %}
             <a href="{% url 'transfer_confirm' transfer.id %}" class="btn btn-primary">
                 Confirmar salida (enviar)
             </a>
@@ -60,7 +60,7 @@
             </form>
         {% endif %}
 
-        {% if transfer.status == "in_transit" %}
+        {% if perm.confirm_transfer and transfer.status == "in_transit" %}
             <form method="post"
                 action="{% url 'transfer_receive' transfer.id %}"
                 class="d-flex gap-2 align-items-end"

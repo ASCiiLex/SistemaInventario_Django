@@ -8,3 +8,4 @@ from .orders import *
 from .audit import *
 from .notifications import *
 from .metrics import *
+from .members import *

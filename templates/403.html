@@ -1,0 +1,14 @@
+{% extends "errors/layout.html" %}
+
+{% block title %}Sin permiso{% endblock %}
+{% block heading %}No tienes permiso{% endblock %}
+{% block message %}{{ message|default:"Tu rol en esta organización no permite acceder a esta página." }}{% endblock %}
+
+{% block actions %}
+    {% if user.is_authenticated %}
+        <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="btn btn-outline-secondary">Cerrar sesión</button>
+        </form>
+    {% endif %}
+{% endblock %}
