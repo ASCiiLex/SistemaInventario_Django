@@ -56,5 +56,7 @@ class OrganizationMiddleware:
 
         request.organization = membership.organization
         request.membership = membership
+        # request.user vive solo esta petición: los permisos la reutilizan sin cachearla entre peticiones
+        user.active_membership = membership
 
         return self.get_response(request)

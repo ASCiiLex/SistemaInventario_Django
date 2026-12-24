@@ -1,6 +1,5 @@
-from django.db.models import Sum, F, DecimalField, ExpressionWrapper, Q
+from django.db.models import Count, Sum, F, DecimalField, ExpressionWrapper, Q
 
-from products.models import Product
 from inventory.models import StockItem, Order
 
 
@@ -9,33 +8,19 @@ from inventory.models import StockItem, Order
 # ==========================================
 
 def _get_products_in_risk(org):
-    products = Product.objects.filter(organization=org)
-
-    risk_count = 0
-
-    for p in products:
-        agg = (
-            StockItem.objects
-            .filter(organization=org, product=p)
-            .aggregate(
-                total_qty=Sum("quantity"),
-                total_min=Sum("min_stock"),
-            )
+    # Una consulta agrupada por producto, con la misma regla que los avisos de producto en riesgo
+    return (
+        StockItem.objects
+        .filter(organization=org)
+        .values("product")
+        .annotate(
+            total_qty=Sum("quantity"),
+            total_min=Sum("min_stock"),
+            low_items=Count("id", filter=Q(quantity__lte=F("min_stock"))),
         )
-
-        total_qty = agg["total_qty"] or 0
-        total_min = agg["total_min"] or 0
-
-        has_local_issue = StockItem.objects.filter(
-            organization=org,
-            product=p,
-            quantity__lte=F("min_stock")
-        ).exists()
-
-        if has_local_issue and total_qty <= total_min:
-            risk_count += 1
-
-    return risk_count
+        .filter(low_items__gt=0, total_qty__lte=F("total_min"))
+        .count()
+    )
 
 
 # ==========================================

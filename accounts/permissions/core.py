@@ -6,6 +6,11 @@ def get_membership(user, organization):
     if not user or not user.is_authenticated or not organization:
         return None
 
+    # La que ya resolvió OrganizationMiddleware en esta petición: evita una consulta por permiso
+    active = getattr(user, "active_membership", None)
+    if active is not None and active.organization_id == organization.id:
+        return active
+
     return (
         user.memberships
         .filter(organization=organization, is_active=True)

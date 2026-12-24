@@ -41,7 +41,8 @@ def order_list(request):
     ]
     view.default_ordering = "-created_at"
 
-    qs = Order.objects.select_related("supplier", "location").filter(
+    # Las líneas se precargan: el listado suma unidades y coste de cada pedido
+    qs = Order.objects.select_related("supplier", "location").prefetch_related("items").filter(
         organization=request.organization
     )
 
