@@ -1,7 +1,7 @@
 from unittest import mock
 
 from django.db import OperationalError, connection
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from core import db_wake
@@ -60,3 +60,23 @@ class DatabaseWakeTest(TestCase):
             self.assertEqual(response["Retry-After"], "5")
             self.assertTrue(response["Content-Type"].startswith("text/plain"))
             self.assertNotContains(response, "<html", status_code=503)
+
+
+# Los ajustes de seguridad de settings.prod, sin cargar el resto de producción
+PROD_SECURITY = dict(SECURE_HSTS_SECONDS=2592000, SECURE_SSL_REDIRECT=False,
+                     SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"))
+
+
+@override_settings(**PROD_SECURITY)
+class HttpsTest(TestCase):
+    def test_hsts_only_over_https(self):
+        https = self.client.get(reverse("login"), headers={"X-Forwarded-Proto": "https"})
+        self.assertEqual(https["Strict-Transport-Security"], "max-age=2592000")
+
+        http = self.client.get(reverse("login"))
+        self.assertNotIn("Strict-Transport-Security", http)
+
+    def test_health_answers_over_plain_http(self):
+        response = self.client.get("/health/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"ok")

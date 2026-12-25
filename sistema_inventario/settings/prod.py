@@ -87,6 +87,17 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 
+# HSTS solo para este host: up.railway.app no es nuestro, sin subdominios ni preload
+SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", str(30 * 24 * 3600)))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+SECURE_HSTS_PRELOAD = False
+
+# Railway ya redirige HTTP a HTTPS; en Django rompería el healthcheck, que entra por HTTP interno
+SECURE_SSL_REDIRECT = False
+
+# W005 y W021 avisan de los subdominios y el preload, descartados a propósito arriba
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W008", "security.W021"]
+
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 

@@ -31,6 +31,20 @@ class SettingsTest(SimpleTestCase):
         self.assertEqual(prod.SECURE_PROXY_SSL_HEADER, ("HTTP_X_FORWARDED_PROTO", "https"))
         self.assertIn("whitenoise", prod.STORAGES["staticfiles"]["BACKEND"])
 
+    def test_prod_hsts(self):
+        with mock.patch.dict(os.environ, {"SECRET_KEY": "x" * 50}):
+            prod = importlib.reload(importlib.import_module("sistema_inventario.settings.prod"))
+        self.assertEqual(prod.SECURE_HSTS_SECONDS, 30 * 24 * 3600)
+        self.assertFalse(prod.SECURE_HSTS_INCLUDE_SUBDOMAINS)
+        self.assertFalse(prod.SECURE_HSTS_PRELOAD)
+        # Railway redirige en su proxy; en Django rompería el healthcheck por HTTP interno
+        self.assertFalse(prod.SECURE_SSL_REDIRECT)
+        self.assertIn("security.W008", prod.SILENCED_SYSTEM_CHECKS)
+
+        with mock.patch.dict(os.environ, {"SECRET_KEY": "x" * 50, "SECURE_HSTS_SECONDS": "60"}):
+            prod = importlib.reload(importlib.import_module("sistema_inventario.settings.prod"))
+        self.assertEqual(prod.SECURE_HSTS_SECONDS, 60)
+
     def test_es_modules_are_loaded_as_modules(self):
         # Un archivo con import/export cargado como script clásico da un error de consola en cada página
         tag = re.compile(r"<script(?P<attrs>[^>]*)src=\"{%\s*static\s+'(?P<path>[^']+\.js)'\s*%}\"(?P<rest>[^>]*)>")
