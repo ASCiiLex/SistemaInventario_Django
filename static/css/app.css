@@ -1,0 +1,787 @@
+/* Estilos propios en un solo archivo, en el orden de la cascada: base común y después el dashboard.
+   Se edita aquí directamente: no hay paso de compilación. */
+
+/* =========================================================
+   CORE · VARIABLES
+   ========================================================= */
+
+:root {
+    --bg: #f8f9fa;
+    --text: #212529;
+    --card: #ffffff;
+    --border: #dee2e6;
+    --muted: #6c757d;
+
+    /* DASHBOARD */
+    --dashboard-section-bg: #ffffff;
+    --dashboard-sub-bg: #414040;
+    --dashboard-sub-text: #fafafa;
+}
+
+[data-theme="dark"] {
+    --bg: #121212;
+    --text: #eaeaea;
+    --card: #1e1e1e;
+    --border: #2c2c2c;
+    --muted: #9aa0a6;
+
+    /* DASHBOARD */
+    --dashboard-section-bg: #1e1e1e;
+    --dashboard-sub-bg: #2c2c2c;
+    --dashboard-sub-text: #eaeaea;
+}
+
+/* =========================================================
+   CORE · BASE
+   ========================================================= */
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    transition: background .25s ease, color .25s ease;
+}
+
+/* Placeholder */
+::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
+
+[data-theme="dark"] ::placeholder {
+    color: var(--muted);
+}
+
+/* =========================================================
+   CORE · LAYOUT
+   ========================================================= */
+
+.bg-surface {
+    background: var(--card) !important;
+}
+
+.border-top {
+    border-color: var(--border) !important;
+}
+
+/* TABLE SCROLL UX */
+.table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* =========================================================
+   CORE · COMPONENTS
+   ========================================================= */
+
+/* ===============================
+   CARDS
+=============================== */
+
+.card {
+    background: var(--card);
+    border-color: var(--border);
+}
+
+/* ===============================
+   TABLES
+=============================== */
+
+.table {
+    font-size: 0.95rem;
+    color: inherit;
+    border-color: var(--border);
+}
+
+/* HEAD */
+.table thead {
+    background: #f1f3f5;
+}
+
+.table thead th {
+    color: var(--text);
+    border-color: var(--border);
+}
+
+/* BODY */
+.table tbody tr {
+    background: #ffffff;
+}
+
+/* STRIPED */
+.table-striped > tbody > tr:nth-of-type(odd) {
+    background-color: #f8f9fa;
+}
+
+/* HOVER */
+.table-hover > tbody > tr:hover {
+    background-color: #e9ecef;
+}
+
+/* ===============================
+   DARK MODE TABLES
+=============================== */
+
+[data-theme="dark"] .table {
+    --bs-table-bg: var(--card);
+    --bs-table-color: var(--text);
+    --bs-table-border-color: var(--border);
+    color: var(--text);
+}
+
+[data-theme="dark"] .table thead {
+    background-color: #2a2a2a;
+}
+
+[data-theme="dark"] .table thead th {
+    color: var(--text);
+    border-color: var(--border);
+}
+
+[data-theme="dark"] .table tbody tr {
+    background-color: var(--card);
+}
+
+[data-theme="dark"] .table-striped > tbody > tr:nth-of-type(odd) {
+    background-color: #262626;
+}
+
+[data-theme="dark"] .table-hover > tbody > tr:hover {
+    background-color: #323232;
+}
+
+[data-theme="dark"] .table td,
+[data-theme="dark"] .table th {
+    color: var(--text);
+    border-color: var(--border);
+}
+
+/* ===============================
+   FORMS
+=============================== */
+
+input,
+select,
+textarea,
+.form-control,
+.form-select {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+}
+
+.form-control:focus,
+.form-select:focus,
+select:focus,
+input:focus {
+    background: var(--card);
+    color: var(--text);
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 0.2rem rgba(13,110,253,.25);
+}
+
+/* DARK MODE FORMS */
+[data-theme="dark"] input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea,
+[data-theme="dark"] .form-control,
+[data-theme="dark"] .form-select {
+    background: var(--card);
+    color: var(--text);
+    border-color: var(--border);
+}
+
+/* ===============================
+   LIST GROUP
+=============================== */
+
+.list-group-item {
+    background: var(--card);
+    color: var(--text);
+    border-color: var(--border);
+}
+
+[data-theme="dark"] .list-group-item {
+    background: var(--card);
+    color: var(--text);
+}
+
+/* ===============================
+   NOTIFICATIONS UI
+=============================== */
+
+.notification-group .group-header {
+    background: var(--card);
+}
+
+.notification-group .group-header:hover {
+    background: rgba(0,0,0,0.05);
+}
+
+[data-theme="dark"] .notification-group .group-header:hover {
+    background: rgba(255,255,255,0.05);
+}
+
+/* ===============================
+   FIXES
+=============================== */
+
+.bg-light {
+    background: var(--card) !important;
+}
+
+/* Notifications panel */
+
+#notificationsPanelBody {
+    background: var(--card);
+    color: var(--text);
+}
+
+#notificationsPanelBody .list-group {
+    background: var(--card);
+}
+
+#notificationsPanelBody .list-group-item {
+    background: var(--card);
+    color: var(--text);
+    border-color: var(--border);
+}
+
+#notificationsPanelBody .text-muted {
+    color: var(--muted) !important;
+}
+
+#notificationsPanelBody .border {
+    border-color: var(--border) !important;
+}
+
+/* =========================================================
+   CORE · PLUGINS
+   ========================================================= */
+
+.select2-container {
+    width: 100% !important;
+}
+
+.select2-container--bootstrap-5 .select2-selection {
+    height: 38px;
+    display: flex;
+    align-items: center;
+    padding: 0 0.75rem;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 0.375rem;
+}
+
+.select2-container--bootstrap-5 .select2-selection__rendered {
+    color: var(--text);
+    padding: 0;
+}
+
+.select2-container--bootstrap-5 .select2-dropdown {
+    background: var(--card);
+    border: 1px solid var(--border);
+}
+
+.select2-container--bootstrap-5 .select2-results__option {
+    color: var(--text);
+}
+
+.select2-container--bootstrap-5 .select2-results__option--highlighted {
+    background-color: #0d6efd;
+    color: #fff;
+}
+
+.select2-container--bootstrap-5 .select2-selection__placeholder {
+    color: var(--muted);
+}
+
+/* =========================================================
+   CORE · NAVBAR
+   ========================================================= */
+
+[data-theme="dark"] .navbar {
+    background-color: #1a1a1a !important;
+}
+
+/* ===============================
+   ICONS
+=============================== */
+
+.navbar-icons {
+    display: flex;
+    align-items: center;
+}
+
+/* 🔥 FIX: evitar saltos en contadores */
+.counter-slot {
+    width: 42px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* ===============================
+   DROPDOWN GLOBAL
+=============================== */
+
+.navbar .dropdown-menu {
+    position: absolute;
+    z-index: 2000;
+}
+
+/* ===============================
+   NAV LINKS
+=============================== */
+
+.navbar-nav {
+    flex-direction: row !important;
+}
+
+/* ===============================
+   NAVBAR STRUCTURE
+=============================== */
+
+#navbarMobile {
+    width: 100%;
+}
+
+#navbarMobile > * {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+#navbarMobile .navbar-nav {
+    width: fit-content;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    justify-content: center !important;
+}
+
+#navbarMobile > div {
+    width: fit-content;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* ===============================
+   DESKTOP
+=============================== */
+
+@media (min-width: 1200px) {
+
+    .navbar .container {
+        flex-wrap: nowrap;
+    }
+
+    .navbar-nav {
+        flex-wrap: nowrap;
+        gap: 1.5rem !important;
+    }
+
+    .navbar-nav .nav-link {
+        white-space: nowrap;
+        font-size: 0.95rem;
+    }
+
+    .navbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: nowrap;
+    }
+}
+
+/* ===============================
+   MOBILE + TABLET (FIX REAL)
+=============================== */
+
+@media (max-width: 991px) {
+
+    .navbar-brand {
+        font-size: 0.85rem;
+    }
+
+    .navbar-nav .nav-link {
+        font-size: 0.78rem;
+        padding: 0.25rem 0.4rem;
+        white-space: nowrap;
+    }
+
+    /* 🔥 CLAVE: dropdown flotante sin romper layout */
+    #navbarMobile .dropdown {
+        position: relative;
+    }
+
+    #navbarMobile .dropdown-menu {
+        position: absolute !important;
+        right: 0;
+        left: auto;
+        transform: none;
+        min-width: 220px;
+        max-width: calc(100vw - 16px);
+        z-index: 3000;
+    }
+
+}
+
+
+/* ===============================
+   EXTRA SMALL DEVICES (<400px)
+=============================== */
+
+@media (max-width: 400px) {
+
+    /* 🔥 compactación real */
+    .counter-slot {
+        width: auto;
+        min-width: 26px;
+        height: 20px;
+    }
+
+    .navbar-icons {
+        gap: 3px !important;
+    }
+
+    /* 🔥 eliminar iconos → SOLO NÚMERO */
+    .counter-slot i,
+    .counter-slot svg {
+        display: none !important;
+    }
+
+    /* 🔥 badge minimal */
+    .counter-slot .badge {
+        font-size: 0.65rem;
+        padding: 2px 5px;
+        border-radius: 6px;
+    }
+
+    /* 🔥 navbar más compacta */
+    .navbar-brand {
+        font-size: 0.75rem;
+    }
+
+    .navbar button {
+        padding: 0.25rem 0.4rem;
+    }
+}
+
+/* ===============================
+   NAVBAR FIXED (SAFE)
+=============================== */
+
+.navbar {
+    position: sticky;
+    top: 0;
+    z-index: 1050;
+    transition: box-shadow 0.2s ease, background 0.2s ease;
+}
+
+/* 🔥 Estado con scroll */
+.navbar.scrolled {
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+/* Dark mode más suave */
+[data-theme="dark"] .navbar.scrolled {
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+}
+
+/* =========================================================
+   CORE · RESPONSIVE
+   ========================================================= */
+
+/* GLOBAL */
+@media (max-width: 768px) {
+
+    h2 {
+        font-size: 1.4rem;
+    }
+
+    .card {
+        border-radius: 0.6rem;
+    }
+
+    .table {
+        font-size: 0.8rem;
+    }
+
+    .btn {
+        font-size: 0.85rem;
+        padding: 0.35rem 0.6rem;
+    }
+
+    .form-control,
+    .form-select {
+        font-size: 0.85rem;
+    }
+}
+
+/* DASHBOARD GRID */
+@media (max-width: 992px) {
+    .row > [class*="col-md-"] {
+        width: 100%;
+    }
+}
+
+/* NAVBAR MOBILE EXTRA */
+@media (max-width: 768px) {
+    .navbar .container-fluid {
+        flex-wrap: nowrap;
+    }
+
+    .navbar-brand {
+        font-size: 0.9rem;
+    }
+
+    .navbar-toggler {
+        padding: 0.25rem 0.4rem;
+    }
+}
+
+/* ===============================
+   🔥 ACTION BUTTONS MOBILE FIX
+=============================== */
+
+.actions-group {
+    display: flex;
+    gap: 0.3rem;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+}
+
+/* 🔥 En móviles: columna vertical limpia */
+@media (max-width: 576px) {
+    .actions-group {
+        flex-direction: column;
+        align-items: flex-end;
+    }
+
+    .actions-group .btn {
+        width: 100%;
+        min-width: 90px;
+    }
+}
+
+/* =========================================================
+   DASHBOARD · SECTIONS
+   ========================================================= */
+
+.card {
+    background-color: var(--dashboard-section-bg);
+}
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    font-weight: 600;
+    padding: 10px 15px;
+}
+
+.toggle-arrow {
+    font-size: 1.2rem;
+    transition: transform 0.25s ease;
+}
+
+.toggle-arrow.arrow-down::after { content: "▼"; }
+.toggle-arrow.arrow-up::after { content: "▲"; }
+
+.card-section.closed .section-content {
+    display: none;
+}
+
+/* SUBSECTIONS */
+
+.subsection-header {
+    display: flex;
+    justify-content: space-between;
+    cursor: pointer;
+    padding: 10px 12px;
+    background: var(--dashboard-sub-bg);
+    border-radius: 4px;
+    font-size: 1rem;
+    margin-bottom: 4px;
+    color: var(--dashboard-sub-text);
+    font-weight: 700;
+}
+
+.sub-toggle-arrow {
+    font-size: 0.9rem;
+    transition: transform 0.25s ease;
+}
+
+.sub-toggle-arrow.sub-arrow-down::after { content: "▸"; }
+.sub-toggle-arrow.sub-arrow-up::after { content: "▾"; }
+
+.subsection.closed .subsection-content {
+    display: none;
+}
+
+/* =========================================================
+   DASHBOARD · TABLES
+   ========================================================= */
+
+.subsection table {
+    background-color: var(--dashboard-sub-bg);
+    border-top: 2px solid #ccc;
+}
+
+.subsection table tbody tr:nth-child(odd) {
+    background-color: var(--dashboard-sub-bg);
+}
+
+.subsection table thead {
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+/* ===============================
+   🔥 FIX MOBILE TABLE OVERFLOW
+=============================== */
+
+.dashboard-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.dashboard-table-wrapper table {
+    min-width: 600px;
+}
+
+/* Evita romper layout en móviles pequeños */
+@media (max-width: 400px) {
+    .dashboard-table-wrapper table {
+        min-width: 520px;
+    }
+}
+
+/* =========================================================
+   DASHBOARD · COMPONENTS
+   ========================================================= */
+
+/* ALTURAS */
+.row.g-3 > [class*="col-md-6"] .card-section {
+    height: 100%;
+}
+
+/* COMPACT TABLE */
+.compact-table {
+    padding: 6px 10px !important;
+}
+
+.compact-table table td,
+.compact-table table th {
+    padding: 4px 6px !important;
+}
+
+.compact-table table tbody tr {
+    line-height: 1.1;
+}
+
+/* CHART SELECTOR */
+.chart-selector {
+    width: auto;
+}
+
+/* =========================================================
+   DASHBOARD · OVERRIDES
+   ========================================================= */
+
+/* TEXTOS DARK MODE */
+
+[data-theme="dark"] .card,
+[data-theme="dark"] .card-body {
+    color: #eaeaea;
+}
+
+[data-theme="dark"] .card-body h5,
+[data-theme="dark"] .card-body p {
+    color: #eaeaea !important;
+}
+
+/* HEADER FIX */
+
+.card-header.bg-info,
+.card-header.bg-warning,
+.card-header.bg-light {
+    color: #212529 !important;
+}
+
+.card-header.bg-primary,
+.card-header.bg-danger,
+.card-header.bg-success,
+.card-header.bg-dark {
+    color: #ffffff !important;
+}
+
+.card-header.bg-primary *,
+.card-header.bg-danger * {
+    color: #ffffff !important;
+}
+
+/* BOTONES */
+
+[data-theme="dark"] .btn,
+[data-theme="dark"] .btn-outline-primary,
+[data-theme="dark"] .btn-outline-secondary,
+[data-theme="dark"] .btn-outline-dark {
+    color: #eaeaea !important;
+    border-color: #555;
+}
+
+[data-theme="dark"] .btn:hover {
+    color: #ffffff !important;
+}
+
+/* TABLE HEAD FIX */
+
+[data-theme="dark"] .table-primary,
+[data-theme="dark"] .table-danger,
+[data-theme="dark"] .table-warning,
+[data-theme="dark"] .table-info,
+[data-theme="dark"] .table-success {
+    --bs-table-bg: #2a2a2a;
+    --bs-table-color: #eaeaea;
+    --bs-table-border-color: var(--border);
+}
+
+[data-theme="dark"] .table-primary th,
+[data-theme="dark"] .table-danger th,
+[data-theme="dark"] .table-warning th,
+[data-theme="dark"] .table-info th,
+[data-theme="dark"] .table-success th {
+    color: #eaeaea !important;
+}
+
+/* =========================================================
+   DASHBOARD · RESPONSIVE
+   ========================================================= */
+
+@media (max-width: 768px) {
+
+    .row.g-3 > [class*="col-md-6"] {
+        flex: 0 0 100%;
+        max-width: 100%;
+    }
+
+    .chart-selector {
+        width: 100%;
+        margin-bottom: 10px;
+    }
+
+    .section-header {
+        padding: 8px 10px;
+        font-size: 0.95rem;
+    }
+
+    .card-body.section-content {
+        padding: 8px 10px;
+    }
+
+    canvas {
+        max-height: 250px;
+    }
+}

@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% load static %}
 
+{% block extra_js %}
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js"></script>
+    <script defer src="{% static 'dashboard/js/dashboard.js' %}"></script>
+{% endblock %}
+
 {% block content %}
 
 <div class="container-fluid">
