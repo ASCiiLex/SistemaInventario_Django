@@ -21,16 +21,26 @@ DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 
 DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("DATABASE_PUBLIC_URL")
 
+# Abrir una conexión cuesta unas 5 idas y vueltas (más el TLS): se reutiliza un minuto.
+# Django solo cierra las caducadas al empezar o acabar una petición; sin tráfico seguirían abiertas
+# y la base de datos no se dormiría. Por eso PostgreSQL (14 o posterior) corta él mismo las sesiones
+# inactivas y Django comprueba la conexión antes de reutilizarla. Con 0, una conexión por petición.
+DATABASE_CONN_MAX_AGE = int(os.getenv("DATABASE_CONN_MAX_AGE", "60"))
+
 if DATABASE_URL:
     DATABASES = {
-        # Sin conexiones persistentes: una abierta impediría que la base de datos se duerma
         "default": dj_database_url.parse(
             DATABASE_URL,
-            conn_max_age=0,
+            conn_max_age=DATABASE_CONN_MAX_AGE,
+            conn_health_checks=True,
             ssl_require=os.getenv("DATABASE_SSL_REQUIRE", "True").lower() == "true",
             disable_server_side_cursors=True,
         )
     }
+    if DATABASE_CONN_MAX_AGE:
+        DATABASES["default"].setdefault("OPTIONS", {})["options"] = (
+            f"-c idle_session_timeout={DATABASE_CONN_MAX_AGE * 1000}"
+        )
 
 # ============================
 # REDIS (cache y channels)

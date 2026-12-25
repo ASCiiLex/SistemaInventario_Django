@@ -42,6 +42,8 @@ class DatabaseWakeMiddleware:
     def _connect(self):
         for delay in (*self.DELAYS, None):
             try:
+                # Una conexión reutilizada que PostgreSQL ya cerró por inactividad se cambia aquí, con reintentos
+                connection.close_if_health_check_failed()
                 connection.ensure_connection()
                 return True
             except OperationalError:

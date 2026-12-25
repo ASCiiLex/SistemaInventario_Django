@@ -59,13 +59,29 @@ class SettingsTest(SimpleTestCase):
                     wrong.append(f"{template.relative_to(settings.BASE_DIR)}: {m['path']}")
         self.assertEqual(wrong, [])
 
-    def test_prod_database_does_not_keep_connections(self):
-        env = {"SECRET_KEY": "x" * 50, "DATABASE_URL": "postgres://u:p@db:5432/inv"}
+    def prod_database(self, **extra):
+        env = {"SECRET_KEY": "x" * 50, "DATABASE_URL": "postgres://u:p@db:5432/inv", **extra}
         with mock.patch.dict(os.environ, env):
             prod = importlib.reload(importlib.import_module("sistema_inventario.settings.prod"))
-        self.assertEqual(prod.DATABASES["default"]["CONN_MAX_AGE"], 0)
-        self.assertTrue(prod.DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"])
-        self.assertEqual(prod.DATABASES["default"]["OPTIONS"]["sslmode"], "require")
+        return prod.DATABASES["default"]
+
+    def test_prod_database_reuses_connections_for_a_minute(self):
+        db = self.prod_database()
+        self.assertEqual(db["CONN_MAX_AGE"], 60)
+        self.assertTrue(db["CONN_HEALTH_CHECKS"])
+        # PostgreSQL cierra las sesiones inactivas: sin tráfico no queda ninguna abierta y la base de datos se duerme
+        self.assertEqual(db["OPTIONS"]["options"], "-c idle_session_timeout=60000")
+        self.assertTrue(db["DISABLE_SERVER_SIDE_CURSORS"])
+        self.assertEqual(db["OPTIONS"]["sslmode"], "require")
+
+    def test_prod_database_without_tls_keeps_the_idle_timeout(self):
+        db = self.prod_database(DATABASE_SSL_REQUIRE="False")
+        self.assertEqual(db["OPTIONS"], {"options": "-c idle_session_timeout=60000"})
+
+    def test_prod_database_without_persistent_connections(self):
+        db = self.prod_database(DATABASE_CONN_MAX_AGE="0")
+        self.assertEqual(db["CONN_MAX_AGE"], 0)
+        self.assertNotIn("options", db["OPTIONS"])
 
     def test_every_static_reference_exists(self):
         # Con el manifiesto de WhiteNoise, un {% static %} roto es un 500 en producción

@@ -63,10 +63,11 @@ Opcionales:
 - `ALLOWED_HOSTS`: solo si usas un dominio propio (los `*.railway.app` ya están admitidos).
 - `DATABASE_SSL_REQUIRE=False`: solo si la conexión por la red privada de Railway fallara por TLS.
 - `GUNICORN_THREADS`: hilos de gunicorn (4 por defecto).
+- `DATABASE_CONN_MAX_AGE`: segundos que se reutiliza una conexión (60 por defecto; necesita PostgreSQL 14 o posterior). Con `0`, una conexión por petición.
 
 ## 4. Ajustes del servicio web (panel de Railway)
 
-- **Serverless / App Sleeping: activado.** La web y la base de datos se duermen sin tráfico y despiertan con la siguiente petición. La aplicación no abre conexiones persistentes (`conn_max_age=0`) ni tiene tareas periódicas que la mantengan despierta.
+- **Serverless / App Sleeping: activado.** La web y la base de datos se duermen sin tráfico y despiertan con la siguiente petición. La aplicación reutiliza cada conexión un minuto (`DATABASE_CONN_MAX_AGE`), pero PostgreSQL cierra las sesiones inactivas pasado ese tiempo (`idle_session_timeout`), así que sin tráfico no queda ninguna abierta; tampoco hay tareas periódicas que la mantengan despierta.
 - **Dominio público:** comprueba en *Settings → Networking* que es `sistemainventario.up.railway.app`, el que enlaza el README; si es otro, actualiza el enlace.
 - El healthcheck (`/health/`) y el builder (`Dockerfile`) ya vienen en `railway.toml`.
 
