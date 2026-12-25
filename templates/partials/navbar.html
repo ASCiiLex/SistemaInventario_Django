@@ -95,11 +95,13 @@
                 <ul class="dropdown-menu dropdown-menu-end">
                     {% for m in organizations %}
                         <li>
-                            <a class="dropdown-item {% if m.organization.id == organization.id %}active{% endif %}"
-                            href="{% url 'switch_organization' m.organization.id %}">
-                                {{ m.organization.name }}
-                                <small class="text-muted">({{ m.role }})</small>
-                            </a>
+                            <form method="post" action="{% url 'switch_organization' m.organization.id %}">
+                                {% csrf_token %}
+                                <button type="submit" class="dropdown-item {% if m.organization.id == organization.id %}active{% endif %}">
+                                    {{ m.organization.name }}
+                                    <small class="text-muted">({{ m.role }})</small>
+                                </button>
+                            </form>
                         </li>
                     {% endfor %}
                 </ul>
@@ -230,10 +232,12 @@
                     <ul class="dropdown-menu">
                         {% for m in organizations %}
                             <li>
-                                <a class="dropdown-item {% if m.organization.id == organization.id %}active{% endif %}"
-                                   href="{% url 'switch_organization' m.organization.id %}">
-                                    {{ m.organization.name }}
-                                </a>
+                                <form method="post" action="{% url 'switch_organization' m.organization.id %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="dropdown-item {% if m.organization.id == organization.id %}active{% endif %}">
+                                        {{ m.organization.name }}
+                                    </button>
+                                </form>
                             </li>
                         {% endfor %}
                     </ul>
