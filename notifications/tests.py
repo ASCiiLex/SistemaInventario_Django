@@ -1,5 +1,7 @@
 from django.db import connection
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 
 from inventory.models import Location, StockMovement
 from inventory.tests_suite.base import OrgTestCase
@@ -107,3 +109,77 @@ class SyncNotificationsTest(OrgTestCase):
             self.move("IN", self.norte, 3, product=product)
 
         self.assertLessEqual(queries(), 10)
+
+
+class NotificationActionsMethodTest(OrgTestCase):
+    """Las acciones sobre avisos solo aceptan POST: un GET no cambia nada."""
+
+    def setUp(self):
+        self.login(self.staff)
+        # Un aviso de movimiento: la sincronización del panel solo toca los de stock
+        notification = Notification.objects.create(
+            organization=self.org, type=Events.MOVEMENT_CREATED, message="Aviso"
+        )
+        self.un = UserNotification.objects.create(user=self.staff, notification=notification)
+
+    def actions(self):
+        pk = self.un.pk
+        return [
+            reverse("notifications:notifications_mark_all_read"),
+            reverse("notifications:notification_mark_read", args=[pk]),
+            reverse("notifications:notification_mark_unread", args=[pk]),
+            reverse("notifications:notifications_toggle_all"),
+            reverse("notifications:notifications_panel_toggle_all"),
+            reverse("notifications:notifications_panel_mark_all"),
+            reverse("notifications:notifications_panel_mark_one", args=[pk]),
+            reverse("notifications:notifications_panel_mark_unread", args=[pk]),
+        ]
+
+    def state(self):
+        self.un.refresh_from_db()
+        self.un.notification.refresh_from_db()
+        return self.un.seen, self.un.notification.is_active
+
+    def test_get_is_rejected_and_changes_nothing(self):
+        for seen in (False, True):
+            UserNotification.objects.filter(pk=self.un.pk).update(seen=seen)
+            for url in self.actions():
+                with self.subTest(url=url, seen=seen):
+                    self.assertEqual(self.client.get(url, headers={"HX-Request": "true"}).status_code, 405)
+                    self.assertEqual(self.state(), (seen, True))
+
+    def test_post_with_htmx(self):
+        pk = self.un.pk
+        # Cada paso parte del estado que deja el anterior: (visto, aviso activo)
+        steps = [
+            (reverse("notifications:notifications_mark_all_read"), (True, True)),
+            (reverse("notifications:notification_mark_unread", args=[pk]), (False, True)),
+            (reverse("notifications:notification_mark_read", args=[pk]), (True, True)),
+            (reverse("notifications:notifications_toggle_all"), (False, True)),
+            (reverse("notifications:notifications_panel_toggle_all"), (True, True)),
+            (reverse("notifications:notifications_panel_mark_unread", args=[pk]), (False, True)),
+            (reverse("notifications:notifications_panel_mark_one", args=[pk]), (True, False)),
+            (reverse("notifications:notifications_panel_mark_all"), (True, False)),
+        ]
+        for url, state in steps:
+            with self.subTest(url=url):
+                response = self.client.post(url, headers={"HX-Request": "true"})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(self.state(), state)
+
+    def test_post_without_htmx(self):
+        for name in ("notifications:notifications_toggle_all", "notifications:notifications_panel_toggle_all"):
+            with self.subTest(name=name):
+                response = self.client.post(reverse(name))
+                self.assertRedirects(response, reverse("notifications:notifications_list"))
+
+        response = self.client.post(reverse("notifications:notification_mark_read", args=[self.un.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(self.state()[0])
+
+    def test_post_requires_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.staff)
+        response = client.post(reverse("notifications:notification_mark_read", args=[self.un.pk]))
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.state()[0])

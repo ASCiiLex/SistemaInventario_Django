@@ -1,4 +1,5 @@
 from django.shortcuts import render, get_object_or_404
+from django.views.decorators.http import require_POST
 
 from ..models import UserNotification
 from ..utils import send_ui_event_to_all
@@ -25,6 +26,7 @@ def notifications_panel(request):
     return render(request, "notifications/partials/panel.html", context)
 
 
+@require_POST
 def notifications_panel_mark_all(request):
     qs = user_qs(request).filter(notification__is_active=True)
 
@@ -39,6 +41,7 @@ def notifications_panel_mark_all(request):
     return notifications_panel(request)
 
 
+@require_POST
 def notifications_panel_mark_one(request, pk):
     un = get_object_or_404(UserNotification, pk=pk, user=request.user)
 
@@ -54,6 +57,7 @@ def notifications_panel_mark_one(request, pk):
     return notifications_panel(request)
 
 
+@require_POST
 def notifications_panel_mark_unread(request, pk):
     un = get_object_or_404(UserNotification, pk=pk, user=request.user)
 

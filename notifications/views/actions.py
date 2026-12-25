@@ -22,6 +22,7 @@ def _render_table(request):
     return response
 
 
+@require_POST
 def notifications_mark_all_read(request):
     user_qs(request).filter(seen=False).update(seen=True)
 
@@ -33,6 +34,7 @@ def notifications_mark_all_read(request):
     return _render_table(request)
 
 
+@require_POST
 def notification_mark_read(request, pk):
     un = get_object_or_404(UserNotification, pk=pk, user=request.user)
     un.seen = True
@@ -46,6 +48,7 @@ def notification_mark_read(request, pk):
     return _render_table(request)
 
 
+@require_POST
 def notification_mark_unread(request, pk):
     un = get_object_or_404(UserNotification, pk=pk, user=request.user)
     un.seen = False
@@ -59,6 +62,7 @@ def notification_mark_unread(request, pk):
     return _render_table(request)
 
 
+@require_POST
 def notifications_toggle_all(request):
     qs = user_qs(request)
 
@@ -81,7 +85,7 @@ def notifications_toggle_all(request):
 
         return _render_table(request)
 
-    return redirect("notifications_list")
+    return redirect("notifications:notifications_list")
 
 
 def notifications_counter(request):
