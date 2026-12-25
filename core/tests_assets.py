@@ -76,3 +76,14 @@ class FrontendAssetsTest(OrgTestCase):
                 html = self.html(name)
                 self.assertNotIn("chart.js", html)
                 self.assertNotIn("dashboard/js/dashboard", html)
+
+    def test_pages_declare_their_icon(self):
+        # Sin él, el navegador pide /favicon.ico: con sesión es un 404 y un error en la consola
+        self.assertEqual(self.client.get("/favicon.ico").status_code, 404)
+        self.client.logout()
+        pages = {"login": self.client.get(reverse("login")).content.decode()}
+        self.login(self.owner)
+        pages.update({name: self.html(name) for name in self.PAGES})
+        for name, html in pages.items():
+            with self.subTest(page=name):
+                self.assertIn('<link rel="icon" href="data:,">', html)
