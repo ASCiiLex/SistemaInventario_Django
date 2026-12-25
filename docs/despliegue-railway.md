@@ -62,7 +62,7 @@ Opcionales:
 
 - `ALLOWED_HOSTS`: solo si usas un dominio propio (los `*.railway.app` ya están admitidos).
 - `DATABASE_SSL_REQUIRE=False`: solo si la conexión por la red privada de Railway fallara por TLS.
-- `GUNICORN_THREADS`: hilos de gunicorn (4 por defecto).
+- `GUNICORN_THREADS`: hilos de gunicorn (8 por defecto).
 - `DATABASE_CONN_MAX_AGE`: segundos que se reutiliza una conexión (60 por defecto; necesita PostgreSQL 14 o posterior). Con `0`, una conexión por petición.
 
 ## 4. Ajustes del servicio web (panel de Railway)
